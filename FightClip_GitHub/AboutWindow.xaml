@@ -1,0 +1,26 @@
+<Window x:Class="FightClip.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FightClip について" Width="420" Height="360"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="#181818" Foreground="#F0F2F6">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Image Source="Assets/FightClipLogo.png" Width="260" Height="88" Stretch="Uniform" HorizontalAlignment="Center"/>
+        <StackPanel Grid.Row="1" Margin="0,12,0,0" HorizontalAlignment="Center">
+            <TextBlock Text="FIGHTING GAME VIDEO LIBRARY" Foreground="#9299A5" FontSize="11" HorizontalAlignment="Center"/>
+            <TextBlock Text="Version 0.1.0 β版" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" VerticalAlignment="Center">
+            <TextBlock Text="Developed by puputa" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
+            <TextBlock Text="© 2026 puputa. All Rights Reserved." Foreground="#A5AAB3" FontSize="12" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+            <TextBlock Text="BETA RELEASE" Foreground="#D9B56D" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+        </StackPanel>
+        <Button Grid.Row="3" Content="閉じる" Width="100" HorizontalAlignment="Center" Click="Close_Click"/>
+    </Grid>
+</Window>

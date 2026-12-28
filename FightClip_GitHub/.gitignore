@@ -1,0 +1,56 @@
+# .NET / Visual Studio
+[Bb]in/
+[Oo]bj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+
+# Build and publish output
+publish/
+artifacts/
+TestResults/
+
+# FightClip user data
+Thumbnails/
+Recordings/
+Videos/
+Logs/
+run_log.txt
+*.log
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+
+# Local configuration / secrets
+appsettings.local.json
+settings.local.json
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Build
+bin/
+obj/
+publish/
+artifacts/
+
+# Release packages
+*.zip
+
+# User data
+Thumbnails/
+Recordings/
+Videos/
+Logs/
+run_log.txt
+*.log

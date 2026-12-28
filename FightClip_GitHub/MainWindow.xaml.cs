@@ -1,0 +1,1966 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Data;
+using System.Globalization;
+using System.Windows.Interop;
+using Microsoft.Win32;
+using DrawingRectangle = System.Drawing.Rectangle;
+
+namespace FightClip;
+
+/// <summary>
+/// サムネイルをメモリに読み込んでファイルハンドルを解放する。
+/// これにより、表示中のサムネイルも完全削除できる。
+/// </summary>
+public sealed class ThumbnailImageConverter : IValueConverter
+{
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string path || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => Binding.DoNothing;
+}
+
+public partial class MainWindow : Window
+{
+    public ObservableCollection<CategoryItem> Categories { get; set; }
+        = new();
+
+    public ObservableCollection<VideoItem> Videos { get; set; }
+        = new();
+
+    // 画面に表示する動画一覧
+    private readonly ObservableCollection<VideoItem> displayedVideos = new();
+
+    private CategoryItem? selectedCategory;
+    private Point categoryDragStartPoint;
+    private CategoryItem? categoryDragItem;
+    private readonly string listViewSettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FightClip", "list-view-settings.json");
+    private sealed class ListViewSettings
+    {
+        public int ViewMode { get; set; }
+        public bool ShowTitle { get; set; } = true;
+        public bool ShowRecipe { get; set; } = true;
+        public bool ShowStart { get; set; } = true;
+        public bool ShowDamage { get; set; } = true;
+        public bool ShowNotes { get; set; }
+    }
+    private ListViewSettings listViewSettings = new();
+
+    private readonly string categoryFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FightClip",
+        "categories.json");
+
+    private readonly VideoLibrary videoLibrary = new();
+
+    private ScreenRecorder? screenRecorder;
+    private bool recordingSessionActive;
+    private bool uiInitialized;
+    private string? recordingOutputPath;
+    private Guid? recordingCategoryId;
+
+    private const int HotKeyId = 0xFC01;
+    private const int WmHotKey = 0x0312;
+    private const uint ModNoRepeat = 0x4000;
+    private const uint VkF9 = 0x78;
+
+    private HwndSource? windowSource;
+    private bool hotKeyRegistered;
+    private bool selectionInProgress;
+    private Rect? selectedCaptureBounds;
+
+    private readonly string storageSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FightClip", "storage-settings.json");
+
+    private sealed class StorageSettings
+    {
+        public string RootDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FightClip");
+        public string RecordingsDirectory { get; set; } = "";
+        public string ClipsDirectory { get; set; } = "";
+        public string ThumbnailsDirectory { get; set; } = "";
+        public void Normalize()
+        {
+            if (string.IsNullOrWhiteSpace(RecordingsDirectory)) RecordingsDirectory = Path.Combine(RootDirectory, "Recordings");
+            if (string.IsNullOrWhiteSpace(ClipsDirectory)) ClipsDirectory = Path.Combine(RootDirectory, "Clips");
+            if (string.IsNullOrWhiteSpace(ThumbnailsDirectory)) ThumbnailsDirectory = Path.Combine(RootDirectory, "Thumbnails");
+        }
+    }
+
+    private StorageSettings storageSettings = new();
+    private AppSettings appSettings = new();
+
+    private void LoadStorageSettings()
+    {
+        try
+        {
+            if (File.Exists(storageSettingsPath))
+                storageSettings = JsonSerializer.Deserialize<StorageSettings>(File.ReadAllText(storageSettingsPath)) ?? new StorageSettings();
+            storageSettings.Normalize();
+        }
+        catch { storageSettings = new StorageSettings(); storageSettings.Normalize(); }
+    }
+
+    private void SaveStorageSettings()
+    {
+        storageSettings.Normalize();
+        Directory.CreateDirectory(Path.GetDirectoryName(storageSettingsPath)!);
+        File.WriteAllText(storageSettingsPath, JsonSerializer.Serialize(storageSettings, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private void StorageSettings_Click(object sender, RoutedEventArgs e)
+    {
+        storageSettings.Normalize();
+        var recordings = new Microsoft.Win32.OpenFolderDialog { Title = "録画動画の保存先を選択", InitialDirectory = Directory.Exists(storageSettings.RecordingsDirectory) ? storageSettings.RecordingsDirectory : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) };
+        if (recordings.ShowDialog(this) != true) return;
+        var clips = new Microsoft.Win32.OpenFolderDialog { Title = "切り出し動画の保存先を選択", InitialDirectory = Directory.Exists(storageSettings.ClipsDirectory) ? storageSettings.ClipsDirectory : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) };
+        if (clips.ShowDialog(this) != true) return;
+        var thumbnails = new Microsoft.Win32.OpenFolderDialog { Title = "サムネイルの保存先を選択", InitialDirectory = Directory.Exists(storageSettings.ThumbnailsDirectory) ? storageSettings.ThumbnailsDirectory : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) };
+        if (thumbnails.ShowDialog(this) != true) return;
+        storageSettings.RecordingsDirectory = recordings.FolderName;
+        storageSettings.ClipsDirectory = clips.FolderName;
+        storageSettings.ThumbnailsDirectory = thumbnails.FolderName;
+        storageSettings.RootDirectory = Path.GetDirectoryName(recordings.FolderName) ?? storageSettings.RootDirectory;
+        SaveStorageSettings();
+        MessageBox.Show("録画・切り出し・サムネイルの保存先を個別に更新しました。既存ファイルは移動しません。", "保存先設定", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private readonly string captureSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FightClip",
+        "capture-settings.json");
+
+    private sealed class CaptureSettings
+    {
+        public double X { get; set; }
+        public double Y { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(
+        IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        EmbeddedPlayer.Visibility = Visibility.Collapsed;
+        CategoryTree.ItemsSource = Categories;
+        VideoList.ItemsSource = displayedVideos;
+        // ContextMenu は XAML の Click 接続ではなくコード側で生成し、
+        // WPF の生成済み接続IDがずれて起動時に InvalidCastException になるのを防ぐ。
+        CategoryTree.ContextMenu = CreateRootCategoryContextMenu();
+
+        Videos.CollectionChanged += (_, _) => RefreshVideoList();
+
+        LoadCategories();
+        LoadVideos();
+        LoadCaptureSettings();
+        LoadStorageSettings();
+        appSettings = AppSettings.Load();
+        CountdownComboBox.SelectedIndex = appSettings.CountdownSeconds switch { 3 => 1, 5 => 2, 10 => 3, _ => 0 };
+        RecordPcAudioCheckBox.IsChecked = appSettings.RecordPcAudio;
+        LoadListViewSettings();
+        UpdateCaptureStatus();
+        foreach (VideoItem existing in Videos)
+            if (string.IsNullOrWhiteSpace(existing.ThumbnailPath) || !File.Exists(existing.ThumbnailPath))
+                _ = GenerateThumbnailAsync(existing);
+        EmbeddedPlayer.VideoCreated += EmbeddedPlayer_VideoCreated;
+        EmbeddedPlayer.VideoMetadataChanged += (_, _) => { SaveVideos(); RefreshVideoList(); };
+
+        // XAMLと初期データの読み込みが終わってから一覧更新を有効にする。
+        uiInitialized = true;
+        ApplyListViewSettings();
+        RefreshVideoList();
+
+        SourceInitialized += MainWindow_SourceInitialized;
+        Closed += MainWindow_Closed;
+    }
+
+    private void LoadListViewSettings()
+    {
+        try
+        {
+            if (File.Exists(listViewSettingsPath))
+                listViewSettings = JsonSerializer.Deserialize<ListViewSettings>(File.ReadAllText(listViewSettingsPath)) ?? new ListViewSettings();
+            ViewModeComboBox.SelectedIndex = Math.Clamp(listViewSettings.ViewMode, 0, 2);
+            ShowTitleCheck.IsChecked = listViewSettings.ShowTitle;
+            ShowRecipeCheck.IsChecked = listViewSettings.ShowRecipe;
+            ShowStartCheck.IsChecked = listViewSettings.ShowStart;
+            ShowDamageCheck.IsChecked = listViewSettings.ShowDamage;
+            ShowNotesCheck.IsChecked = listViewSettings.ShowNotes;
+        }
+        catch { listViewSettings = new ListViewSettings(); }
+    }
+
+    private void SaveListViewSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(listViewSettingsPath)!);
+            File.WriteAllText(listViewSettingsPath, JsonSerializer.Serialize(listViewSettings, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) { LogError(ex); }
+    }
+
+    private void ApplyListViewSettings()
+    {
+        if (ViewModeComboBox == null) return;
+        // 表示モードごとに ItemsPanel も切り替える。
+        // サムネイルは折り返しグリッド、リスト／詳細は横幅いっぱいの縦一覧。
+        bool thumbnailMode = ViewModeComboBox.SelectedIndex == 0;
+        VideoList.ItemsPanel = (ItemsPanelTemplate)FindResource(
+            thumbnailMode ? "ThumbnailItemsPanelTemplate" : "VerticalItemsPanelTemplate");
+        VideoList.ItemTemplate = ViewModeComboBox.SelectedIndex switch
+        {
+            1 => (DataTemplate)FindResource("CompactVideoTemplate"),
+            2 => (DataTemplate)FindResource("DetailVideoTemplate"),
+            _ => (DataTemplate)FindResource("ThumbnailVideoTemplate")
+        };
+        foreach (VideoItem video in Videos)
+        {
+            video.TitleVisibility = listViewSettings.ShowTitle ? Visibility.Visible : Visibility.Collapsed;
+            video.ComboRecipe = video.ComboRecipe ?? "";
+            video.RecipeVisibility = listViewSettings.ShowRecipe ? Visibility.Visible : Visibility.Collapsed;
+            video.StartVisibility = listViewSettings.ShowStart ? Visibility.Visible : Visibility.Collapsed;
+            video.DamageVisibility = listViewSettings.ShowDamage ? Visibility.Visible : Visibility.Collapsed;
+            video.NotesVisibility = listViewSettings.ShowNotes ? Visibility.Visible : Visibility.Collapsed;
+        }
+        VideoList.Items.Refresh();
+    }
+
+    private void ViewModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!uiInitialized) return;
+        listViewSettings.ViewMode = ViewModeComboBox.SelectedIndex;
+        ApplyListViewSettings();
+        SaveListViewSettings();
+    }
+
+    private void DisplayFields_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!uiInitialized) return;
+        listViewSettings.ShowTitle = ShowTitleCheck.IsChecked == true;
+        listViewSettings.ShowRecipe = ShowRecipeCheck.IsChecked == true;
+        listViewSettings.ShowStart = ShowStartCheck.IsChecked == true;
+        listViewSettings.ShowDamage = ShowDamageCheck.IsChecked == true;
+        listViewSettings.ShowNotes = ShowNotesCheck.IsChecked == true;
+        ApplyListViewSettings();
+        SaveListViewSettings();
+    }
+
+    // エラーをデスクトップに記録
+    private void LogError(Exception ex)
+    {
+        try
+        {
+            string path = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                "FightClip_error.txt");
+
+            File.AppendAllText(
+                path,
+                $"[{DateTime.Now}]\n{ex}\n\n");
+        }
+        catch
+        {
+            MessageBox.Show("エラーログを保存できませんでした。");
+        }
+    }
+
+    // カテゴリーをファイルから読み込む
+    private void LoadCategories()
+    {
+        try
+        {
+            if (!File.Exists(categoryFilePath))
+                return;
+
+            string json = File.ReadAllText(categoryFilePath);
+
+            var loadedCategories =
+                JsonSerializer.Deserialize<ObservableCollection<CategoryItem>>(json);
+
+            if (loadedCategories == null)
+                return;
+
+            Categories.Clear();
+
+            foreach (CategoryItem category in loadedCategories)
+            {
+                Categories.Add(category);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+
+            MessageBox.Show(
+                "カテゴリーの読み込みに失敗しました。\n\n" +
+                "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
+                "読み込みエラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    // カテゴリーをファイルに保存する
+    private void SaveCategories()
+    {
+        try
+        {
+            string? directory = Path.GetDirectoryName(categoryFilePath);
+
+            if (directory != null)
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true
+            };
+
+            string json = JsonSerializer.Serialize(Categories, options);
+
+            File.WriteAllText(categoryFilePath, json);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+
+            MessageBox.Show(
+                "カテゴリーの保存に失敗しました。\n\n" +
+                "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
+                "保存エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    // 動画情報を読み込む
+    private void LoadVideos()
+    {
+        try
+        {
+            videoLibrary.Load();
+
+            Videos.Clear();
+
+            foreach (VideoItem video in videoLibrary.Videos)
+            {
+                Videos.Add(video);
+            }
+
+            RefreshVideoList();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+
+            MessageBox.Show(
+                "動画情報の読み込みに失敗しました。\n\n" +
+                "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
+                "読み込みエラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    // 動画情報を保存する
+    private void SaveVideos()
+    {
+        try
+        {
+            videoLibrary.Videos.Clear();
+
+            foreach (VideoItem video in Videos)
+            {
+                videoLibrary.Videos.Add(video);
+            }
+
+            videoLibrary.Save();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+
+            MessageBox.Show(
+                "動画情報の保存に失敗しました。\n\n" +
+                "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
+                "保存エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    // カテゴリーの階層をたどって表示名を取得
+    private string? FindCategoryPath(
+        IEnumerable<CategoryItem> categories,
+        CategoryItem target,
+        string parentPath = "")
+    {
+        foreach (CategoryItem category in categories)
+        {
+            string currentPath = string.IsNullOrEmpty(parentPath)
+                ? category.Name
+                : $"{parentPath} / {category.Name}";
+
+            if (ReferenceEquals(category, target))
+            {
+                return currentPath;
+            }
+
+            string? childPath = FindCategoryPath(
+                category.Children,
+                target,
+                currentPath);
+
+            if (childPath != null)
+            {
+                return childPath;
+            }
+        }
+
+        return null;
+    }
+
+    // 動画一覧を更新。すべての動画・カテゴリー内の両方にソートを適用する。
+    private void RefreshVideoList()
+    {
+        // XAML初期化中に呼ばれた場合は何もしない。
+        if (!uiInitialized)
+            return;
+
+        IEnumerable<VideoItem> filteredVideos = Videos.Where(video =>
+            selectedCategory == null || video.CategoryId == selectedCategory.Id);
+
+        if (FilterComboBox?.SelectedIndex == 2)
+            filteredVideos = filteredVideos.Where(v => v.IsFavorite);
+
+        string query = SearchBox?.Text?.Trim() ?? "";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            filteredVideos = filteredVideos.Where(v =>
+                (v.DisplayName ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                (v.ComboRecipe ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                (v.StartCondition ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                (v.Damage ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                (v.Notes ?? "").Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                (v.Tags ?? new List<string>()).Any(t => t.Contains(query, StringComparison.CurrentCultureIgnoreCase)));
+        }
+
+        // 「すべての動画」画面では未分類だけに絞り込める。
+        if (selectedCategory == null && FilterComboBox?.SelectedIndex == 1)
+            filteredVideos = filteredVideos.Where(video => video.CategoryId == null);
+
+        // ファイルの作成日時を「新しい順」「古い順」の基準にする。
+        // ファイルが存在しない場合は日時を最小値として扱う。
+        IEnumerable<VideoItem> sortedVideos = SortComboBox?.SelectedIndex switch
+        {
+            1 => filteredVideos.OrderBy(GetVideoCreatedTime),
+            2 => filteredVideos.OrderBy(
+                video => video.DisplayName,
+                StringComparer.CurrentCultureIgnoreCase),
+            3 => filteredVideos.OrderByDescending(
+                video => video.DisplayName,
+                StringComparer.CurrentCultureIgnoreCase),
+            4 => filteredVideos.OrderByDescending(GetDamageValue),
+            5 => filteredVideos.OrderBy(GetDamageValue),
+            6 => filteredVideos.OrderBy(v => v.ComboRecipe ?? "", StringComparer.CurrentCultureIgnoreCase),
+            _ => filteredVideos.OrderByDescending(GetVideoCreatedTime)
+        };
+
+        displayedVideos.Clear();
+
+        foreach (VideoItem video in sortedVideos)
+        {
+            video.TitleVisibility = listViewSettings.ShowTitle ? Visibility.Visible : Visibility.Collapsed;
+            video.RecipeVisibility = listViewSettings.ShowRecipe ? Visibility.Visible : Visibility.Collapsed;
+            video.StartVisibility = listViewSettings.ShowStart ? Visibility.Visible : Visibility.Collapsed;
+            video.DamageVisibility = listViewSettings.ShowDamage ? Visibility.Visible : Visibility.Collapsed;
+            video.NotesVisibility = listViewSettings.ShowNotes ? Visibility.Visible : Visibility.Collapsed;
+            displayedVideos.Add(video);
+        }
+
+        VideoCountText.Text = $"{displayedVideos.Count}本の動画";
+
+        if (selectedCategory == null)
+        {
+            VideoListTitle.Text = FilterComboBox?.SelectedIndex switch
+            {
+                1 => "すべての動画（未分類のみ）",
+                2 => "★ お気に入り",
+                _ => "すべての動画"
+            };
+        }
+        else
+        {
+            VideoListTitle.Text =
+                FindCategoryPath(Categories, selectedCategory)
+                ?? selectedCategory.Name;
+        }
+    }
+
+    private static double GetDamageValue(VideoItem video)
+    {
+        string digits = new string((video.Damage ?? "").Where(c => char.IsDigit(c) || c == '.').ToArray());
+        return double.TryParse(digits, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double value) ? value : -1;
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (uiInitialized) RefreshVideoList();
+    }
+
+    private void ToggleFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is VideoItem video)
+        {
+            video.IsFavorite = !video.IsFavorite;
+            SaveVideos(); RefreshVideoList();
+        }
+    }
+
+    private void ToggleFavoriteMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var video = GetContextVideo(sender);
+        if (video == null) return;
+        video.IsFavorite = !video.IsFavorite;
+        SaveVideos(); RefreshVideoList();
+    }
+
+    // 動画ファイルの作成日時を取得
+    private DateTime GetVideoCreatedTime(VideoItem video)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(video.FilePath) &&
+                File.Exists(video.FilePath))
+            {
+                return File.GetCreationTime(video.FilePath);
+            }
+        }
+        catch
+        {
+            // ファイル情報を取得できない場合は最小日時として扱う。
+        }
+
+        return DateTime.MinValue;
+    }
+
+    // 未分類フィルターは「すべての動画」画面でのみ表示する。
+    private void UpdateUnclassifiedFilterVisibility()
+    {
+        if (UnclassifiedFilterItem == null || FilterComboBox == null)
+            return;
+
+        bool showUnclassified = selectedCategory == null;
+        if (!showUnclassified && FilterComboBox.SelectedIndex == 1)
+            FilterComboBox.SelectedIndex = 0;
+
+        UnclassifiedFilterItem.Visibility = showUnclassified
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    // 未分類フィルター
+    private void FilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!uiInitialized) return;
+        if (selectedCategory != null && FilterComboBox.SelectedIndex == 1)
+        {
+            FilterComboBox.SelectedIndex = 0;
+            return;
+        }
+        RefreshVideoList();
+    }
+
+    // 動画行ごとに右クリックメニューを設定する。
+    private void VideoListItem_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ListBoxItem item || item.ContextMenu != null)
+            return;
+
+        var menu = new ContextMenu();
+        menu.Items.Add(CreateVideoMenuItem("再生", OpenVideo_Click));
+        menu.Items.Add(CreateVideoMenuItem("動画情報を編集", EditVideoInfo_Click));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateVideoMenuItem("カテゴリーを移動", MoveSelectedVideos_Click));
+        menu.Items.Add(CreateVideoMenuItem("お気に入りを切り替え", ToggleFavorite_Click));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(CreateVideoMenuItem("保存場所を開く", OpenVideoLocation_Click));
+        menu.Items.Add(CreateVideoMenuItem("ライブラリから登録解除", UnregisterVideo_Click));
+
+        if (item.DataContext is VideoItem video && video.IsManagedRecording)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(CreateVideoMenuItem("ゴミ箱に移動", MoveManagedVideoToRecycleBin_Click));
+            menu.Items.Add(CreateVideoMenuItem("完全削除", DeleteManagedVideoPermanently_Click));
+        }
+
+        item.ContextMenu = menu;
+    }
+
+    private static MenuItem CreateVideoMenuItem(string header, RoutedEventHandler handler)
+    {
+        var menuItem = new MenuItem { Header = header };
+        menuItem.Click += handler;
+        return menuItem;
+    }
+
+    // 右クリック対象が未選択なら、その動画だけを選択する。
+    // すでに複数選択されている動画上で右クリックした場合は選択を維持する。
+    private void VideoList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source != null && source is not ListBoxItem)
+            source = VisualTreeHelper.GetParent(source);
+
+        if (source is ListBoxItem item && !item.IsSelected)
+        {
+            VideoList.SelectedItems.Clear();
+            item.IsSelected = true;
+        }
+    }
+
+    // 選択動画をまとめてカテゴリ移動
+    private void MoveSelectedVideos_Click(object sender, RoutedEventArgs e)
+    {
+        List<VideoItem> targets = VideoList.SelectedItems.Cast<VideoItem>().ToList();
+        if (targets.Count == 0)
+        {
+            VideoItem? contextVideo = GetContextVideo(sender);
+            if (contextVideo != null) targets.Add(contextVideo);
+        }
+        if (targets.Count == 0) return;
+
+        Guid? destination = ShowCategoryPicker();
+        if (destination == Guid.Empty) return; // キャンセル
+
+        foreach (VideoItem video in targets)
+            video.CategoryId = destination;
+
+        SaveVideos();
+        RefreshVideoList();
+        MessageBox.Show($"{targets.Count}本の動画をカテゴリ移動しました。", "カテゴリ変更", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // null=未分類、Guid.Empty=キャンセル、それ以外=カテゴリID
+    private Guid? ShowCategoryPicker()
+    {
+        Window dialog = new Window
+        {
+            Title = "移動先カテゴリを選択",
+            Width = 390,
+            Height = 500,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(37, 37, 37)),
+            Foreground = Brushes.White,
+            ResizeMode = ResizeMode.NoResize
+        };
+
+        var root = new DockPanel { Margin = new Thickness(14) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var ok = new Button { Content = "移動", Width = 80, Margin = new Thickness(0, 10, 8, 0), IsDefault = true };
+        var cancel = new Button { Content = "キャンセル", Width = 90, Margin = new Thickness(0, 10, 0, 0), IsCancel = true };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+
+        var tree = new TreeView { Background = new SolidColorBrush(Color.FromRgb(48, 48, 48)), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        var unclassified = new TreeViewItem { Header = "未分類", Tag = null, IsSelected = true };
+        tree.Items.Add(unclassified);
+        AddCategoryPickerItems(tree.Items, Categories);
+        root.Children.Add(tree);
+        dialog.Content = root;
+
+        Guid? result = Guid.Empty;
+        ok.Click += (_, _) =>
+        {
+            if (tree.SelectedItem is TreeViewItem item)
+            {
+                result = item.Tag is Guid id ? id : null;
+                dialog.DialogResult = true;
+            }
+        };
+        cancel.Click += (_, _) => { result = Guid.Empty; dialog.DialogResult = false; };
+        bool? accepted = dialog.ShowDialog();
+        return accepted == true ? result : Guid.Empty;
+    }
+
+    private void AddCategoryPickerItems(ItemCollection parent, IEnumerable<CategoryItem> categories)
+    {
+        foreach (CategoryItem category in categories)
+        {
+            var item = new TreeViewItem { Header = new TextBlock { Text = category.Name, Foreground = Brushes.White }, Tag = category.Id, Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(48, 48, 48)) };
+            AddCategoryPickerItems(item.Items, category.Children);
+            parent.Add(item);
+        }
+    }
+
+    private void VideoList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (VideoList.SelectedItem is VideoItem video)
+            OpenVideoInPlayback(video);
+    }
+
+    private void OpenVideoInPlayback(VideoItem video)
+    {
+        if (!video.FileExists)
+        {
+            MessageBox.Show("動画ファイルが見つかりません。", "再生", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        LibraryView.Visibility = Visibility.Collapsed;
+        EmbeddedPlayer.Visibility = Visibility.Visible;
+        EmbeddedPlayer.LoadVideo(video);
+        EmbeddedPlayer.Focus();
+    }
+
+
+    private void EmbeddedPlayer_VideoCreated(object? sender, VideoItem created)
+    {
+        if (Videos.Any(v => string.Equals(v.FilePath, created.FilePath, StringComparison.OrdinalIgnoreCase))) return;
+        Videos.Add(created); SaveVideos(); RefreshVideoList(); _ = GenerateThumbnailAsync(created);
+    }
+
+    private void EmbeddedPlayer_BackRequested(object? sender, EventArgs e)
+    {
+        EmbeddedPlayer.StopPlayback();
+        EmbeddedPlayer.Visibility = Visibility.Collapsed;
+        LibraryView.Visibility = Visibility.Visible;
+    }
+
+    // ソート方法を変更
+    private void SortComboBox_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        if (!uiInitialized)
+            return;
+
+        RefreshVideoList();
+    }
+
+    // すべての動画を表示
+    private void ShowAllVideos_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        // TreeView側の選択状態も解除する
+        if (selectedCategory != null)
+        {
+            TreeViewItem? container =
+                FindTreeViewItem(CategoryTree, selectedCategory);
+
+            if (container != null)
+            {
+                container.IsSelected = false;
+            }
+        }
+
+        selectedCategory = null;
+        UpdateUnclassifiedFilterVisibility();
+        if (EmbeddedPlayer.Visibility == Visibility.Visible)
+        {
+            EmbeddedPlayer.StopPlayback();
+            EmbeddedPlayer.Visibility = Visibility.Collapsed;
+            LibraryView.Visibility = Visibility.Visible;
+        }
+        RefreshVideoList();
+    }
+
+    // 動画をインポート
+    private void ImportVideo_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                Title = "インポートする動画を選択",
+                Filter =
+                    "動画ファイル|*.mp4;*.mkv;*.avi;*.mov;*.wmv|" +
+                    "すべてのファイル|*.*",
+                Multiselect = true
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            int importedCount = 0;
+
+            foreach (string filePath in dialog.FileNames)
+            {
+                bool alreadyRegistered = false;
+
+                foreach (VideoItem existingVideo in Videos)
+                {
+                    if (string.Equals(
+                        existingVideo.FilePath,
+                        filePath,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        alreadyRegistered = true;
+                        break;
+                    }
+                }
+
+                if (alreadyRegistered)
+                    continue;
+
+                var importedVideo = new VideoItem
+                {
+                    FilePath = filePath,
+                    CategoryId = selectedCategory?.Id,
+                    IsManagedRecording = false
+                };
+                Videos.Add(importedVideo);
+                _ = GenerateThumbnailAsync(importedVideo);
+
+                importedCount++;
+            }
+
+            if (importedCount > 0)
+            {
+                SaveVideos();
+
+                MessageBox.Show(
+                    $"{importedCount}件の動画を登録しました。",
+                    "インポート完了",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "新しく登録できる動画はありませんでした。",
+                    "インポート",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "動画インポートエラー");
+        }
+    }
+
+    // カテゴリー選択
+    // カテゴリーはドラッグ＆ドロップで同じ階層内の順番を変更できる。
+    private void CategoryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        categoryDragStartPoint = e.GetPosition(CategoryTree);
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source != null && source is not TreeViewItem)
+            source = VisualTreeHelper.GetParent(source);
+
+        categoryDragItem = (source as TreeViewItem)?.DataContext as CategoryItem;
+    }
+
+    private void CategoryTree_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || categoryDragItem == null)
+            return;
+
+        Point current = e.GetPosition(CategoryTree);
+        if (Math.Abs(current.X - categoryDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - categoryDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        DragDrop.DoDragDrop(CategoryTree, categoryDragItem, DragDropEffects.Move);
+        categoryDragItem = null;
+    }
+
+    private void CategoryTree_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(CategoryItem))
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void CategoryTree_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(typeof(CategoryItem)) ||
+            e.Data.GetData(typeof(CategoryItem)) is not CategoryItem dragged)
+            return;
+
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source != null && source is not TreeViewItem)
+            source = VisualTreeHelper.GetParent(source);
+
+        if (source is not TreeViewItem targetTreeItem ||
+            targetTreeItem.DataContext is not CategoryItem target ||
+            ReferenceEquals(dragged, target))
+            return;
+
+        ObservableCollection<CategoryItem>? sourceCollection = FindCategoryCollection(Categories, dragged);
+        ObservableCollection<CategoryItem>? targetCollection = FindCategoryCollection(Categories, target);
+
+        // 異なる階層間への移動は誤操作を防ぐため行わず、同じ階層内だけ並び替える。
+        if (sourceCollection == null || !ReferenceEquals(sourceCollection, targetCollection))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        int oldIndex = sourceCollection.IndexOf(dragged);
+        int targetIndex = sourceCollection.IndexOf(target);
+        if (oldIndex < 0 || targetIndex < 0)
+            return;
+
+        Point dropPoint = e.GetPosition(targetTreeItem);
+        bool insertAfter = dropPoint.Y >= targetTreeItem.ActualHeight / 2.0;
+        int newIndex = targetIndex + (insertAfter ? 1 : 0);
+
+        sourceCollection.RemoveAt(oldIndex);
+        if (oldIndex < newIndex)
+            newIndex--;
+        newIndex = Math.Clamp(newIndex, 0, sourceCollection.Count);
+        sourceCollection.Insert(newIndex, dragged);
+
+        SaveCategories();
+        CategoryTree.SelectedItemChanged -= CategoryTree_SelectedItemChanged;
+        CategoryTree.SelectedItemChanged += CategoryTree_SelectedItemChanged;
+        e.Handled = true;
+    }
+
+    private static ObservableCollection<CategoryItem>? FindCategoryCollection(
+        ObservableCollection<CategoryItem> items,
+        CategoryItem target)
+    {
+        if (items.Contains(target))
+            return items;
+
+        foreach (CategoryItem item in items)
+        {
+            ObservableCollection<CategoryItem>? found = FindCategoryCollection(item.Children, target);
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private void OpenCategoryManager_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new CategoryManagerWindow(Categories, SaveCategories)
+        {
+            Owner = this
+        };
+        window.ShowDialog();
+        CategoryTree.Items.Refresh();
+        RefreshVideoList();
+    }
+
+    private void CategoryTree_SelectedItemChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<object> e)
+    {
+        selectedCategory = e.NewValue as CategoryItem;
+        UpdateUnclassifiedFilterVisibility();
+        if (uiInitialized && EmbeddedPlayer.Visibility == Visibility.Visible)
+        {
+            EmbeddedPlayer.StopPlayback();
+            EmbeddedPlayer.Visibility = Visibility.Collapsed;
+            LibraryView.Visibility = Visibility.Visible;
+        }
+        RefreshVideoList();
+    }
+
+    // 右クリックしたカテゴリーを選択状態にする
+    private void CategoryTree_PreviewMouseRightButtonDown(
+        object sender,
+        MouseButtonEventArgs e)
+    {
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+
+        while (source != null && source is not TreeViewItem)
+        {
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        if (source is TreeViewItem item)
+        {
+            item.IsSelected = true;
+            item.Focus();
+            selectedCategory = item.DataContext as CategoryItem;
+            item.ContextMenu = CreateCategoryContextMenu();
+        }
+        else
+        {
+            CategoryTree.ContextMenu = CreateRootCategoryContextMenu();
+        }
+    }
+
+    private ContextMenu CreateRootCategoryContextMenu()
+    {
+        var menu = new ContextMenu();
+        var add = new MenuItem { Header = "新しいカテゴリーを追加" };
+        add.Click += AddRootCategory_Click;
+        menu.Items.Add(add);
+        return menu;
+    }
+
+    private ContextMenu CreateCategoryContextMenu()
+    {
+        var menu = new ContextMenu();
+        var addChild = new MenuItem { Header = "子カテゴリーを追加" };
+        addChild.Click += AddChildCategory_Click;
+        var rename = new MenuItem { Header = "名前を変更" };
+        rename.Click += RenameCategory_Click;
+        var delete = new MenuItem { Header = "カテゴリーを削除", Foreground = new SolidColorBrush(Color.FromRgb(0xE4, 0x77, 0x77)) };
+        delete.Click += DeleteCategory_Click;
+        menu.Items.Add(addChild);
+        menu.Items.Add(rename);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    // 右クリックメニューから操作対象のカテゴリーを取得
+    private CategoryItem? GetContextCategory(object sender)
+    {
+        if (sender is not MenuItem menuItem)
+            return null;
+
+        ContextMenu? contextMenu = menuItem.Parent as ContextMenu;
+
+        if (contextMenu == null)
+            return null;
+
+        return contextMenu.PlacementTarget is FrameworkElement target
+            ? target.DataContext as CategoryItem
+            : null;
+    }
+
+    // カテゴリー名入力ダイアログ
+    private string? ShowCategoryNameDialog(
+        string title,
+        string initialName = "")
+    {
+        try
+        {
+            Window dialog = new Window
+            {
+                Title = title,
+                Width = 350,
+                Height = 170,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ResizeMode = ResizeMode.NoResize,
+                Background = new SolidColorBrush(Color.FromRgb(37, 37, 37)),
+                Foreground = Brushes.White
+            };
+
+            TextBox textBox = new TextBox
+            {
+                Text = initialName,
+                Height = 32,
+                FontSize = 14,
+                Padding = new Thickness(8, 5, 8, 5),
+                Background = new SolidColorBrush(Color.FromRgb(56, 56, 56)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Margin = new Thickness(0, 0, 0, 15)
+            };
+
+            Button okButton = new Button
+            {
+                Content = "決定",
+                Width = 80,
+                Height = 32,
+                Background = new SolidColorBrush(Color.FromRgb(217, 74, 74)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                IsDefault = true
+            };
+
+            Button cancelButton = new Button
+            {
+                Content = "キャンセル",
+                Width = 80,
+                Height = 32,
+                Background = new SolidColorBrush(Color.FromRgb(56, 56, 56)),
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                IsCancel = true
+            };
+
+            StackPanel buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+
+            buttons.Children.Add(cancelButton);
+            buttons.Children.Add(okButton);
+
+            StackPanel layout = new StackPanel
+            {
+                Margin = new Thickness(20)
+            };
+
+            layout.Children.Add(textBox);
+            layout.Children.Add(buttons);
+
+            dialog.Content = layout;
+
+            string? result = null;
+            bool accepted = false;
+
+            okButton.Click += (s, e) =>
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(textBox.Text))
+                    {
+                        MessageBox.Show(
+                            dialog,
+                            "カテゴリー名を入力してください。",
+                            "入力エラー",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+
+                        return;
+                    }
+
+                    result = textBox.Text.Trim();
+                    accepted = true;
+                    dialog.Close();
+                }
+                catch (Exception ex)
+                {
+                    LogError(ex);
+                    MessageBox.Show(ex.ToString(), "エラー");
+                }
+            };
+
+            dialog.Loaded += (s, e) =>
+            {
+                textBox.Focus();
+                textBox.SelectAll();
+            };
+
+            dialog.ShowDialog();
+
+            return accepted ? result : null;
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "ダイアログエラー");
+            return null;
+        }
+    }
+
+    // 新しいカテゴリーを追加
+    private void AddRootCategory_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            string? name = ShowCategoryNameDialog("新しいカテゴリー");
+
+            if (name == null)
+                return;
+
+            Categories.Add(new CategoryItem
+            {
+                Name = name
+            });
+
+            SaveCategories();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "カテゴリー追加エラー");
+        }
+    }
+
+    // 子カテゴリーを追加
+    private void AddChildCategory_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            CategoryItem? parentCategory = GetContextCategory(sender);
+
+            if (parentCategory == null)
+                return;
+
+            string? name = ShowCategoryNameDialog("子カテゴリーを追加");
+
+            if (name == null)
+                return;
+
+            parentCategory.Children.Add(new CategoryItem
+            {
+                Name = name
+            });
+
+            SaveCategories();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "子カテゴリー追加エラー");
+        }
+    }
+
+    // カテゴリー名を変更
+    private void RenameCategory_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            CategoryItem? category = GetContextCategory(sender);
+
+            if (category == null)
+                return;
+
+            string? name = ShowCategoryNameDialog(
+                "カテゴリー名を変更",
+                category.Name);
+
+            if (name == null)
+                return;
+
+            category.Name = name;
+
+            SaveCategories();
+            RefreshVideoList();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "名前変更エラー");
+        }
+    }
+
+    // カテゴリーを削除
+    private void DeleteCategory_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            CategoryItem? categoryToDelete = GetContextCategory(sender);
+
+            if (categoryToDelete == null)
+                return;
+
+            MessageBoxResult result = MessageBox.Show(
+                $"「{categoryToDelete.Name}」を削除しますか？\n\n" +
+                "子カテゴリーもすべて削除されます。\n" +
+                "動画ファイル自体は削除されません。",
+                "カテゴリーの削除",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (result != MessageBoxResult.Yes)
+                return;
+
+            TreeViewItem? container =
+                FindTreeViewItem(CategoryTree, categoryToDelete);
+
+            if (container != null)
+            {
+                container.IsSelected = false;
+            }
+
+            if (selectedCategory == categoryToDelete)
+            {
+                selectedCategory = null;
+            }
+
+            if (RemoveCategory(Categories, categoryToDelete))
+            {
+                SaveCategories();
+                RefreshVideoList();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(ex.ToString(), "カテゴリー削除エラー");
+        }
+    }
+
+    // カテゴリーに対応するTreeViewItemを探す
+    private TreeViewItem? FindTreeViewItem(
+        ItemsControl parent,
+        CategoryItem target)
+    {
+        foreach (object item in parent.Items)
+        {
+            TreeViewItem? container =
+                parent.ItemContainerGenerator.ContainerFromItem(item)
+                as TreeViewItem;
+
+            if (container == null)
+                continue;
+
+            if (ReferenceEquals(item, target))
+                return container;
+
+            TreeViewItem? child =
+                FindTreeViewItem(container, target);
+
+            if (child != null)
+                return child;
+        }
+
+        return null;
+    }
+
+    // 階層をたどってカテゴリーを削除
+    private bool RemoveCategory(
+        ObservableCollection<CategoryItem> items,
+        CategoryItem target)
+    {
+        if (items.Remove(target))
+            return true;
+
+        foreach (CategoryItem item in items)
+        {
+            if (RemoveCategory(item.Children, target))
+                return true;
+        }
+
+        return false;
+    }
+    // 保存済みの録画範囲を読み込む
+    private void LoadCaptureSettings()
+    {
+        try
+        {
+            if (!File.Exists(captureSettingsPath))
+                return;
+
+            string json = File.ReadAllText(captureSettingsPath);
+            CaptureSettings? settings =
+                JsonSerializer.Deserialize<CaptureSettings>(json);
+
+            if (settings == null || settings.Width < 50 || settings.Height < 50)
+                return;
+
+            selectedCaptureBounds = new Rect(
+                settings.X, settings.Y, settings.Width, settings.Height);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            selectedCaptureBounds = null;
+        }
+    }
+
+    // 録画範囲を保存する
+    private void SaveCaptureSettings(Rect bounds)
+    {
+        string? directory = Path.GetDirectoryName(captureSettingsPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+            Directory.CreateDirectory(directory);
+
+        CaptureSettings settings = new()
+        {
+            X = bounds.X,
+            Y = bounds.Y,
+            Width = bounds.Width,
+            Height = bounds.Height
+        };
+
+        File.WriteAllText(
+            captureSettingsPath,
+            JsonSerializer.Serialize(settings, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            }));
+    }
+
+    private void UpdateCaptureStatus()
+    {
+        if (CaptureStatusText == null)
+            return;
+
+        CaptureStatusText.Text = selectedCaptureBounds.HasValue
+            ? $"録画範囲設定済み  /  F9：録画開始・停止"
+            : "録画範囲未選択  /  先に範囲を選択してください";
+    }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        windowSource?.AddHook(WindowProc);
+
+        hotKeyRegistered = RegisterHotKey(
+            new WindowInteropHelper(this).Handle,
+            HotKeyId,
+            ModNoRepeat,
+            VkF9);
+
+        if (!hotKeyRegistered)
+        {
+            MessageBox.Show(
+                this,
+                "F9キーを登録できませんでした。\n別のアプリで使用されている可能性があります。",
+                "ホットキー登録エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+
+        if (hotKeyRegistered && handle != IntPtr.Zero)
+            UnregisterHotKey(handle, HotKeyId);
+
+        windowSource?.RemoveHook(WindowProc);
+        windowSource = null;
+    }
+
+    private IntPtr WindowProc(
+        IntPtr hwnd,
+        int msg,
+        IntPtr wParam,
+        IntPtr lParam,
+        ref bool handled)
+    {
+        if (msg == WmHotKey && wParam.ToInt32() == HotKeyId)
+        {
+            handled = true;
+
+            if (selectionInProgress)
+                return IntPtr.Zero;
+
+            if (recordingSessionActive)
+            {
+                _ = StopRecordingAsync();
+            }
+            else if (selectedCaptureBounds.HasValue)
+            {
+                _ = StartRecordingAsync(selectedCaptureBounds.Value);
+            }
+            else
+            {
+                if (!IsVisible)
+                    Show();
+
+                Activate();
+                MessageBox.Show(
+                    this,
+                    "先に「録画範囲を選択」から録画範囲を設定してください。",
+                    "録画範囲が未設定です",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    // 録画範囲の選択。選択した範囲は次回起動時も再利用する。
+    private void RecordAreaButton_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        if (recordingSessionActive || selectionInProgress)
+            return;
+
+        try
+        {
+            selectionInProgress = true;
+            // Hideする前にFightClipウィンドウ中心の画面座標を取得しておく。
+            Point instructionTarget = PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2));
+            Hide();
+
+            SelectionWindow selectionWindow = new(instructionTarget);
+            bool? result = selectionWindow.ShowDialog();
+
+            if (result == true)
+            {
+                selectedCaptureBounds = selectionWindow.SelectedBounds;
+                SaveCaptureSettings(selectedCaptureBounds.Value);
+                UpdateCaptureStatus();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(
+                "録画範囲を設定できませんでした。\n\n" + ex.Message,
+                "範囲選択エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            selectionInProgress = false;
+
+            if (!IsVisible)
+                Show();
+
+            Activate();
+        }
+    }
+
+    // グローバルホットキーから録画を開始する
+    private async Task StartRecordingAsync(Rect selectedBounds)
+    {
+        if (recordingSessionActive || screenRecorder != null)
+            return;
+
+        try
+        {
+            int countdownSeconds = CountdownComboBox.SelectedIndex switch
+            {
+                1 => 3,
+                2 => 5,
+                3 => 10,
+                _ => 0
+            };
+
+            if (countdownSeconds > 0)
+            {
+                CountdownWindow countdownWindow =
+                    new(countdownSeconds, selectedBounds);
+                countdownWindow.ShowDialog();
+            }
+
+            storageSettings.Normalize();
+            string recordingsDirectory = storageSettings.RecordingsDirectory;
+
+            Directory.CreateDirectory(recordingsDirectory);
+
+            string outputPath = Path.Combine(
+                recordingsDirectory,
+                $"FightClip_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+
+            recordingOutputPath = outputPath;
+            recordingCategoryId = selectedCategory?.Id;
+
+            DrawingRectangle captureRectangle = new(
+                (int)Math.Round(selectedBounds.X),
+                (int)Math.Round(selectedBounds.Y),
+                (int)Math.Round(selectedBounds.Width),
+                (int)Math.Round(selectedBounds.Height));
+
+            bool recordPcAudio = RecordPcAudioCheckBox.IsChecked == true;
+
+            screenRecorder = new ScreenRecorder(AppSettings.ResolveFfmpeg(appSettings.FfmpegPath));
+            await screenRecorder.StartAsync(
+                captureRectangle,
+                outputPath,
+                recordPcAudio);
+
+            recordingSessionActive = true;
+
+            RecordButton.Content = "■ 録画中（F9で停止）";
+            RecordButton.Background =
+                new SolidColorBrush(Color.FromRgb(70, 150, 90));
+            CountdownComboBox.IsEnabled = false;
+            RecordPcAudioCheckBox.IsEnabled = false;
+            CaptureStatusText.Text = "● 録画中  /  F9：停止して保存";
+        }
+        catch (Exception ex)
+        {
+            recordingSessionActive = false;
+
+            try
+            {
+                screenRecorder?.Dispose();
+            }
+            catch (Exception disposeException)
+            {
+                LogError(disposeException);
+            }
+
+            screenRecorder = null;
+            recordingOutputPath = null;
+            recordingCategoryId = null;
+
+            RecordButton.Content = "● 録画範囲を選択";
+            RecordButton.Background =
+                new SolidColorBrush(Color.FromRgb(217, 74, 74));
+            CountdownComboBox.IsEnabled = true;
+            RecordPcAudioCheckBox.IsEnabled = true;
+            UpdateCaptureStatus();
+
+            LogError(ex);
+            MessageBox.Show(
+                "録画を開始できませんでした。\n\n" + ex.Message,
+                "録画エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    // 録画停止・保存・ライブラリ登録
+    private async Task StopRecordingAsync()
+    {
+        if (screenRecorder == null)
+            return;
+
+        RecordButton.IsEnabled = false;
+
+        try
+        {
+            await screenRecorder.StopAsync();
+
+            if (!string.IsNullOrWhiteSpace(recordingOutputPath) &&
+                File.Exists(recordingOutputPath))
+            {
+                bool alreadyRegistered = false;
+
+                foreach (VideoItem existingVideo in Videos)
+                {
+                    if (string.Equals(
+                        existingVideo.FilePath,
+                        recordingOutputPath,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        alreadyRegistered = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyRegistered)
+                {
+                    var recordedVideo = new VideoItem
+                    {
+                        FilePath = recordingOutputPath,
+                        CategoryId = recordingCategoryId,
+                        IsManagedRecording = true
+                    };
+                    Videos.Add(recordedVideo);
+                    SaveVideos();
+                    _ = GenerateThumbnailAsync(recordedVideo);
+                }
+
+                CaptureStatusText.Text = "録画を保存しました  /  F9：次の録画を開始";
+            }
+            else
+            {
+                throw new FileNotFoundException(
+                    "録画ファイルが見つかりませんでした。",
+                    recordingOutputPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            CaptureStatusText.Text = "録画の保存に失敗しました";
+            MessageBox.Show(
+                "録画の保存またはライブラリ登録に失敗しました。\n\n" +
+                ex.Message,
+                "録画エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            screenRecorder?.Dispose();
+            screenRecorder = null;
+            recordingOutputPath = null;
+            recordingCategoryId = null;
+            recordingSessionActive = false;
+
+            RecordButton.Content = "● 録画範囲を選択";
+            RecordButton.Background =
+                new SolidColorBrush(Color.FromRgb(217, 74, 74));
+            RecordButton.IsEnabled = true;
+            CountdownComboBox.IsEnabled = true;
+            RecordPcAudioCheckBox.IsEnabled = true;
+
+            if (selectedCaptureBounds.HasValue)
+                CaptureStatusText.Text = "録画範囲設定済み  /  F9：録画開始・停止";
+            else
+                UpdateCaptureStatus();
+        }
+    }
+
+
+    private VideoItem? GetContextVideo(object sender)
+    {
+        if (sender is MenuItem menuItem &&
+            menuItem.Parent is ContextMenu contextMenu &&
+            contextMenu.PlacementTarget is FrameworkElement target)
+            return target.DataContext as VideoItem;
+        return null;
+    }
+
+    private async void OpenVideo_Click(object sender, RoutedEventArgs e)
+    {
+        VideoItem? video = GetContextVideo(sender);
+        if (video == null || !video.FileExists)
+        {
+            MessageBox.Show("動画ファイルが見つかりません。", "再生", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        OpenVideoInPlayback(video);
+        await Task.CompletedTask;
+    }
+
+    private void EditVideoInfo_Click(object sender, RoutedEventArgs e)
+    {
+        VideoItem? video = GetContextVideo(sender);
+        if (video == null) return;
+        var dialog = new VideoInfoWindow(video) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            SaveVideos();
+            RefreshVideoList();
+        }
+    }
+
+    private void UnregisterVideo_Click(object sender, RoutedEventArgs e)
+    {
+        VideoItem? video = GetContextVideo(sender);
+        if (video == null) return;
+        string message = video.IsManagedRecording
+            ? "この動画をFightClipのライブラリから登録解除します。\n録画ファイル自体は削除しません。よろしいですか？"
+            : "外部動画をFightClipのライブラリから登録解除します。\n元ファイルは削除されません。よろしいですか？";
+        if (MessageBox.Show(message, "登録解除の確認", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        Videos.Remove(video);
+        SaveVideos();
+        RefreshVideoList();
+    }
+
+    private void MoveManagedVideoToRecycleBin_Click(object sender, RoutedEventArgs e)
+    {
+        VideoItem? video = GetContextVideo(sender);
+        if (video == null) return;
+        if (!video.IsManagedRecording)
+        {
+            MessageBox.Show("外部から取り込んだ動画はFightClipから削除できません。登録解除のみ可能です。", "安全のため削除できません", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!video.FileExists)
+        {
+            MessageBox.Show("動画ファイルが見つかりません。", "削除できません", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (MessageBox.Show("このFightClip録画ファイルをWindowsのゴミ箱へ移動します。よろしいですか？", "録画ファイル削除の確認", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(
+                video.FilePath,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            Videos.Remove(video);
+            SaveVideos();
+            RefreshVideoList();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show("ゴミ箱への移動に失敗しました。\n\n" + ex.Message, "削除エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DeleteManagedVideoPermanently_Click(object sender, RoutedEventArgs e)
+    {
+        VideoItem? video = GetContextVideo(sender);
+        if (video == null) return;
+        if (!video.IsManagedRecording)
+        {
+            MessageBox.Show("外部から取り込んだ動画はFightClipから完全削除できません。", "安全のため削除できません", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!video.FileExists)
+        {
+            MessageBox.Show("動画ファイルが見つかりません。", "削除できません", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (MessageBox.Show("この操作は取り消せません。FightClip録画ファイルを完全に削除します。よろしいですか？", "完全削除の最終確認", MessageBoxButton.YesNo, MessageBoxImage.Stop) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            File.Delete(video.FilePath);
+            if (!string.IsNullOrWhiteSpace(video.ThumbnailPath) && File.Exists(video.ThumbnailPath))
+                File.Delete(video.ThumbnailPath);
+            Videos.Remove(video);
+            SaveVideos();
+            RefreshVideoList();
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show("完全削除に失敗しました。\n\n" + ex.Message, "削除エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task GenerateThumbnailAsync(VideoItem video)
+    {
+        try
+        {
+            if (!video.FileExists) return;
+            if (!string.IsNullOrWhiteSpace(video.ThumbnailPath) && File.Exists(video.ThumbnailPath)) return;
+            storageSettings.Normalize();
+            string folder = storageSettings.ThumbnailsDirectory;
+            Directory.CreateDirectory(folder);
+            string thumb = Path.Combine(folder, video.Id.ToString("N") + ".jpg");
+            string ffmpeg = FindFfmpeg();
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpeg,
+                Arguments = $"-y -ss 00:00:01 -i \"{video.FilePath}\" -frames:v 1 -vf scale=320:-1 \"{thumb}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+            using var process = Process.Start(psi);
+            if (process == null) return;
+            string thumbnailError = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            if (process.ExitCode != 0 || !File.Exists(thumb))
+            {
+                var fallback = new ProcessStartInfo
+                {
+                    FileName = ffmpeg,
+                    Arguments = $"-y -i \"{video.FilePath}\" -frames:v 1 -vf scale=320:-1 \"{thumb}\"",
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true
+                };
+                using var fallbackProcess = Process.Start(fallback);
+                if (fallbackProcess != null) { await fallbackProcess.StandardError.ReadToEndAsync(); await fallbackProcess.WaitForExitAsync(); }
+            }
+            if (File.Exists(thumb))
+            {
+                video.ThumbnailPath = thumb;
+                SaveVideos();
+                Dispatcher.Invoke(RefreshVideoList);
+            }
+        }
+        catch (Exception ex) { LogError(ex); }
+    }
+
+    private string FindFfmpeg() => AppSettings.ResolveFfmpeg(appSettings.FfmpegPath);
+
+    // 動画ファイルの保存場所をエクスプローラーで開き、対象ファイルを選択する
+    private void OpenVideoLocation_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        try
+        {
+            if (sender is not MenuItem menuItem ||
+                menuItem.Parent is not ContextMenu contextMenu ||
+                contextMenu.PlacementTarget is not FrameworkElement target ||
+                target.DataContext is not VideoItem video)
+            {
+                MessageBox.Show(
+                    "対象の動画情報を取得できませんでした。",
+                    "保存場所を開く",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(video.FilePath) ||
+                !File.Exists(video.FilePath))
+            {
+                MessageBox.Show(
+                    "動画ファイルが見つかりません。",
+                    "保存場所を開く",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{video.FilePath}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(
+                "保存場所を開けませんでした。\n\n" + ex.Message,
+                "保存場所を開くエラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+
+    private void About_Click(object sender, RoutedEventArgs e)
+    {
+        var about = new AboutWindow { Owner = this };
+        about.ShowDialog();
+    }
+
+    private void Options_Click(object sender, RoutedEventArgs e)
+    {
+        if (recordingSessionActive) { MessageBox.Show("録画中はオプションを変更できません。", "オプション", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        storageSettings.Normalize();
+        var dialog = new OptionsWindow(appSettings, updated =>
+        {
+            appSettings = updated;
+            CountdownComboBox.SelectedIndex = updated.CountdownSeconds switch { 3 => 1, 5 => 2, 10 => 3, _ => 0 };
+            RecordPcAudioCheckBox.IsChecked = updated.RecordPcAudio;
+        }, storageSettings.RecordingsDirectory, storageSettings.ClipsDirectory, storageSettings.ThumbnailsDirectory) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            storageSettings.RecordingsDirectory = dialog.RecordingsDirectory;
+            storageSettings.ClipsDirectory = dialog.ClipsDirectory;
+            storageSettings.ThumbnailsDirectory = dialog.ThumbnailsDirectory;
+            storageSettings.RootDirectory = Path.GetDirectoryName(dialog.RecordingsDirectory) ?? storageSettings.RootDirectory;
+            SaveStorageSettings();
+        }
+    }
+
+}
