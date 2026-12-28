@@ -119,7 +119,7 @@ public partial class PlaybackWindow : UserControl
         try
         {
             var psi = new ProcessStartInfo { FileName = FindFfmpeg(), UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "-hide_banner", "-i", video.FilePath, "-ss", start.ToString(CultureInfo.InvariantCulture), "-t", (end-start).ToString(CultureInfo.InvariantCulture), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", output }) psi.ArgumentList.Add(arg);
+            foreach (var arg in new[] { "-hide_banner", "-i", video.FilePath, "-ss", start.ToString(CultureInfo.InvariantCulture), "-t", (end-start).ToString(CultureInfo.InvariantCulture), "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", output }) psi.ArgumentList.Add(arg);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("FFmpegを起動できませんでした。");
             string err = await p.StandardError.ReadToEndAsync(); await p.WaitForExitAsync();
             if (p.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0) throw new InvalidOperationException(err);

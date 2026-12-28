@@ -121,8 +121,8 @@ public class ScreenRecorder : IDisposable
             $"-framerate {FrameRate} " +
             "-i - " +
             "-an " +
-            "-c:v libx264 " +
-            "-preset ultrafast " +
+            "-c:v mpeg4 " +
+            "-q:v 3 " +
             "-pix_fmt yuv420p " +
             $"-r {FrameRate} " +
             $"\"{videoTempPath}\"";

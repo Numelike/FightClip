@@ -1,0 +1,11 @@
+# General distribution files
+/Distribution/
+
+# Build outputs
+**/bin/
+**/obj/
+**/publish/
+
+# Local FFmpeg binaries
+**/FFmpeg/*
+!**/FFmpeg/README.txt

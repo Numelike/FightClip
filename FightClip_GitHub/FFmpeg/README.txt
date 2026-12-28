@@ -1,9 +1,9 @@
-配布用FFmpeg配置フォルダ
+配布用FFmpegフォルダ
 
-正式配布時は、再配布条件を確認したFFmpeg Windows buildを入手し、
-ffmpeg.exeをこのフォルダに配置してください。
-FightClipはこのフォルダのffmpeg.exeを最優先で使用します。
+Prepare-FFmpeg.cmd を実行すると、固定したFFmpeg 9.1 Windows x64 LGPL static buildを取得し、ffmpeg.exeと通知ファイルを配置します。
 
-この開発用ZIPにはFFmpeg本体は同梱していません。
-FFmpegのライセンス条件（ビルド構成によりLGPL/GPL等）を確認せずに
-第三者へ再配布しないでください。
+FightClipはFFmpegを外部プロセスとして起動します。録画・切り出しはLGPLビルドで利用可能な標準mpeg4/aacエンコーダーを使用します。
+
+FFmpeg公式ライセンス情報: https://ffmpeg.org/legal.html
+FFmpeg 9.1ソース: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+使用ビルド: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-27-12-42

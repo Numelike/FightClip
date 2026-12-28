@@ -38,19 +38,6 @@ settings.local.json
 Thumbs.db
 desktop.ini
 
-# Build
-bin/
-obj/
-publish/
-artifacts/
-
-# Release packages
-*.zip
-
-# User data
-Thumbnails/
-Recordings/
-Videos/
-Logs/
-run_log.txt
-*.log
+# FFmpeg binaries (keep README)
+FFmpeg/*
+!FFmpeg/README.txt
