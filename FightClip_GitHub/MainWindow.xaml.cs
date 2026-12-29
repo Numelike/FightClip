@@ -1912,7 +1912,15 @@ public partial class MainWindow : Window
 
             bool recordPcAudio = RecordPcAudioCheckBox.IsChecked == true;
 
-            screenRecorder = new ScreenRecorder(AppSettings.ResolveFfmpeg(appSettings.FfmpegPath));
+            var recorder = new ScreenRecorder(AppSettings.ResolveFfmpeg(appSettings.FfmpegPath));
+            // 取り込みが途中で止まったら、すぐに録画を終えて、そこまでを保存する。
+            recorder.CaptureFailed += ex => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                LogError(ex);
+                if (ReferenceEquals(screenRecorder, recorder))
+                    _ = StopRecordingAsync();
+            }));
+            screenRecorder = recorder;
             await screenRecorder.StartAsync(
                 captureRectangle,
                 outputPath,
@@ -1972,6 +1980,8 @@ public partial class MainWindow : Window
 
         recordingStopping = true;
         RecordButton.IsEnabled = false;
+        string? warning = null;
+        string? error = null;
 
         try
         {
@@ -2016,20 +2026,13 @@ public partial class MainWindow : Window
                     recordingOutputPath);
             }
 
-            if (!string.IsNullOrWhiteSpace(screenRecorder.Warning))
-                MessageBox.Show(screenRecorder.Warning, "録画の音声について",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            warning = screenRecorder.Warning;
         }
         catch (Exception ex)
         {
             LogError(ex);
             CaptureStatusText.Text = "録画の保存に失敗しました";
-            MessageBox.Show(
-                "録画の保存またはライブラリ登録に失敗しました。\n\n" +
-                ex.Message,
-                "録画エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            error = "録画の保存またはライブラリ登録に失敗しました。\n\n" + ex.Message;
         }
         finally
         {
@@ -2048,10 +2051,16 @@ public partial class MainWindow : Window
 
             UpdateCaptureStatus();
             recordingStopping = false;
-
-            if (closeAfterRecording)
-                _ = Dispatcher.BeginInvoke(new Action(Close));
         }
+
+        // 知らせを閉じるまで「録画中」の表示が残らないよう、表示を戻してから出す。
+        if (error != null)
+            MessageBox.Show(error, "録画エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+        else if (!string.IsNullOrWhiteSpace(warning))
+            MessageBox.Show(warning, "録画について", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+        if (closeAfterRecording)
+            _ = Dispatcher.BeginInvoke(new Action(Close));
     }
 
 
