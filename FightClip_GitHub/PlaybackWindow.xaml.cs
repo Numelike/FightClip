@@ -16,8 +16,9 @@ public partial class PlaybackWindow : UserControl
     private readonly DispatcherTimer timer;
     private bool sliderUpdating, mediaReady, isPaused;
     private TimeSpan duration;
-    private ClipExportWindow? clipExportWindow;
     public event EventHandler? BackRequested;
+    public event EventHandler? PreviousVideoRequested;
+    public event EventHandler? NextVideoRequested;
     public event Action<object?, VideoItem>? VideoCreated;
     public event EventHandler? VideoMetadataChanged;
 
@@ -34,6 +35,7 @@ public partial class PlaybackWindow : UserControl
     public void LoadVideo(VideoItem item)
     {
         video = item; mediaReady = false; isPaused = false;
+        ClipPanel.Visibility = Visibility.Collapsed;
         var appSettings = AppSettings.Load();
         foreach (ComboBoxItem option in SpeedCombo.Items)
             if (double.TryParse(option.Tag?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out double rate) && Math.Abs(rate - appSettings.DefaultPlaybackSpeed) < 0.001) { SpeedCombo.SelectedItem = option; break; }
@@ -94,21 +96,58 @@ public partial class PlaybackWindow : UserControl
     private void OpenClipExport_Click(object sender, RoutedEventArgs e)
     {
         if (!mediaReady) return;
-        if (clipExportWindow != null)
+        if (ClipPanel.Visibility == Visibility.Visible)
         {
-            clipExportWindow.Activate();
+            ClipPanel.Visibility = Visibility.Collapsed;
             return;
         }
-        var dlg = new ClipExportWindow(Player.Position.TotalSeconds, duration.TotalSeconds,
-            () => mediaReady ? Player.Position.TotalSeconds : 0)
+
+        double current = Math.Clamp(Player.Position.TotalSeconds, 0, duration.TotalSeconds);
+        ClipStartBox.Text = current.ToString("0.###", CultureInfo.InvariantCulture);
+        ClipEndBox.Text = Math.Min(duration.TotalSeconds, current + 5).ToString("0.###", CultureInfo.InvariantCulture);
+        ClipPanel.Visibility = Visibility.Visible;
+        ClipStartBox.Focus();
+        ClipStartBox.SelectAll();
+    }
+
+    private void SetClipStartNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (!mediaReady) return;
+        ClipStartBox.Text = Math.Clamp(Player.Position.TotalSeconds, 0, duration.TotalSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private void SetClipEndNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (!mediaReady) return;
+        ClipEndBox.Text = Math.Clamp(Player.Position.TotalSeconds, 0, duration.TotalSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private void CancelClip_Click(object sender, RoutedEventArgs e)
+    {
+        ClipPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void ExportClip_Click(object sender, RoutedEventArgs e)
+    {
+        if (!mediaReady) return;
+        if (!double.TryParse(ClipStartBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double start) ||
+            !double.TryParse(ClipEndBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double end) ||
+            start < 0 || end <= start || end > duration.TotalSeconds)
         {
-            Owner = Window.GetWindow(this),
-            Topmost = true
-        };
-        clipExportWindow = dlg;
-        dlg.ExportRequested += (start, end) => _ = ExportRangeAsync(start, end);
-        dlg.Closed += (_, _) => clipExportWindow = null;
-        dlg.Show();
+            MessageBox.Show($"開始・終了位置を正しく入力してください。終了位置は動画の長さ（{duration.TotalSeconds:0.###}秒）以内にしてください。", "入力エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        ClipPanel.Visibility = Visibility.Collapsed;
+        _ = ExportRangeAsync(start, end);
+    }
+
+    private void PreviousVideo_Click(object sender, RoutedEventArgs e) => PreviousVideoRequested?.Invoke(this, EventArgs.Empty);
+    private void NextVideo_Click(object sender, RoutedEventArgs e) => NextVideoRequested?.Invoke(this, EventArgs.Empty);
+
+    public void SetNavigationAvailability(bool canGoPrevious, bool canGoNext)
+    {
+        PreviousVideoButton.IsEnabled = canGoPrevious;
+        NextVideoButton.IsEnabled = canGoNext;
     }
     private async Task ExportRangeAsync(double start, double end)
     {

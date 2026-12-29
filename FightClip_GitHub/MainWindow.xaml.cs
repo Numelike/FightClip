@@ -64,6 +64,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<VideoItem> displayedVideos = new();
 
     private CategoryItem? selectedCategory;
+    private VideoItem? playbackVideo;
     private Point categoryDragStartPoint;
     private CategoryItem? categoryDragItem;
     private readonly string listViewSettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FightClip", "list-view-settings.json");
@@ -210,6 +211,8 @@ public partial class MainWindow : Window
                 _ = GenerateThumbnailAsync(existing);
         EmbeddedPlayer.VideoCreated += EmbeddedPlayer_VideoCreated;
         EmbeddedPlayer.VideoMetadataChanged += (_, _) => { SaveVideos(); RefreshVideoList(); };
+        EmbeddedPlayer.PreviousVideoRequested += (_, _) => NavigatePlayback(-1);
+        EmbeddedPlayer.NextVideoRequested += (_, _) => NavigatePlayback(1);
 
         // XAMLと初期データの読み込みが終わってから一覧更新を有効にする。
         uiInitialized = true;
@@ -534,6 +537,7 @@ public partial class MainWindow : Window
             foreach (VideoItem video in result)
                 displayedVideos.Add(video);
 
+            UpdatePlaybackNavigation();
             VideoCountText.Text = $"{result.Count}本の動画";
             if (categoryId == null)
             {
@@ -833,12 +837,31 @@ public partial class MainWindow : Window
             MessageBox.Show("動画ファイルが見つかりません。", "再生", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        playbackVideo = video;
         LibraryView.Visibility = Visibility.Collapsed;
         EmbeddedPlayer.Visibility = Visibility.Visible;
         EmbeddedPlayer.LoadVideo(video);
+        UpdatePlaybackNavigation();
         EmbeddedPlayer.Focus();
     }
 
+    private void NavigatePlayback(int direction)
+    {
+        if (playbackVideo == null) return;
+        int currentIndex = displayedVideos.IndexOf(playbackVideo);
+        int targetIndex = currentIndex + direction;
+        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= displayedVideos.Count) return;
+        OpenVideoInPlayback(displayedVideos[targetIndex]);
+    }
+
+    private void UpdatePlaybackNavigation()
+    {
+        if (EmbeddedPlayer == null) return;
+        int currentIndex = playbackVideo == null ? -1 : displayedVideos.IndexOf(playbackVideo);
+        EmbeddedPlayer.SetNavigationAvailability(
+            currentIndex > 0,
+            currentIndex >= 0 && currentIndex < displayedVideos.Count - 1);
+    }
 
     private void EmbeddedPlayer_VideoCreated(object? sender, VideoItem created)
     {
@@ -850,6 +873,8 @@ public partial class MainWindow : Window
     {
         EmbeddedPlayer.StopPlayback();
         EmbeddedPlayer.Visibility = Visibility.Collapsed;
+        playbackVideo = null;
+        EmbeddedPlayer.SetNavigationAvailability(false, false);
         LibraryView.Visibility = Visibility.Visible;
     }
 
