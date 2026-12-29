@@ -35,11 +35,11 @@
                                 Background="#30D91B24" BorderBrush="{DynamicResource Theme_667080}" BorderThickness="1"
                                 Foreground="{DynamicResource Theme_FFD166}" ToolTip="お気に入りを切り替え"/>
                     </Grid>
-                    <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_DCE2EA}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding StartCondition}" Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                    <TextBlock Text="{Binding Damage}" Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11" Margin="0,2,0,0"/>
-                    <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="{Binding DisplayName}" Visibility="{Binding Title, Source={x:Static local:ListDisplayOptions.Current}}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding Recipe, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_DCE2EA}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock Text="{Binding StartCondition}" Visibility="{Binding Start, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="{Binding Damage}" Visibility="{Binding Damage, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding Notes}" Visibility="{Binding Notes, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
                     <TextBlock Text="{Binding TagsDisplay}" Foreground="{DynamicResource Theme_D2B46B}" FontSize="10" Margin="0,5,0,0"/>
                 </StackPanel>
             </Border>
@@ -49,10 +49,10 @@
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Image Source="{Binding ThumbnailPath, Converter={StaticResource ThumbnailImageConverter}}" Width="64" Height="42" Stretch="UniformToFill"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_DCE2EA}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding DisplayName}" Visibility="{Binding Title, Source={x:Static local:ListDisplayOptions.Current}}" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding Recipe, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_DCE2EA}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11"><Run Text="{Binding StartCondition}"/><Run Text="  /  "/><Run Text="{Binding Damage}"/></TextBlock>
-                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Notes}" Visibility="{Binding Notes, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}"/>
                 </Grid>
@@ -68,11 +68,11 @@
             <Border Background="{DynamicResource Theme_303030}" CornerRadius="4" Padding="8" Margin="0,0,0,3">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_E4E8EF}" TextWrapping="Wrap"/>
-                        <TextBlock Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
-                        <TextBlock Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
-                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding DisplayName}" Visibility="{Binding Title, Source={x:Static local:ListDisplayOptions.Current}}" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding Recipe, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_E4E8EF}" TextWrapping="Wrap"/>
+                        <TextBlock Visibility="{Binding Start, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
+                        <TextBlock Visibility="{Binding Damage, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
+                        <TextBlock Text="{Binding Notes}" Visibility="{Binding Notes, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding TagsDisplay}" Foreground="{DynamicResource Theme_D2B46B}" FontSize="10"/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}"/>
@@ -407,12 +407,12 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Image Source="{Binding ThumbnailPath, Converter={StaticResource ThumbnailImageConverter}}" Width="112" Height="70" Stretch="UniformToFill" Margin="0,0,14,0"/>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_E4E8EF}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                            <TextBlock Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
-                                            <TextBlock Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
+                                            <TextBlock Text="{Binding DisplayName}" Visibility="{Binding Title, Source={x:Static local:ListDisplayOptions.Current}}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding Recipe, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_E4E8EF}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Visibility="{Binding Start, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
+                                            <TextBlock Visibility="{Binding Damage, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
                                             <TextBlock Text="{Binding TagsDisplay}" FontSize="11" Foreground="{DynamicResource Theme_D2B46B}" Margin="0,3,0,0"/>
-                                            <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_B8C1CE}" FontSize="11" TextWrapping="Wrap" MaxHeight="38" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding Notes}" Visibility="{Binding Notes, Source={x:Static local:ListDisplayOptions.Current}}" Foreground="{DynamicResource Theme_B8C1CE}" FontSize="11" TextWrapping="Wrap" MaxHeight="38" Margin="0,3,0,0"/>
                                             <TextBlock Text="{Binding FilePath}" FontSize="10" Foreground="{DynamicResource Theme_777F8B}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Padding="8,2" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}" FontSize="18" VerticalAlignment="Top"/>

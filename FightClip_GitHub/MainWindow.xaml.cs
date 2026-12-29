@@ -26,9 +26,20 @@ namespace FightClip;
 /// </summary>
 public sealed class ThumbnailImageConverter : IValueConverter
 {
+    // 一覧を作り直すたびにディスクから読み直さないよう、最近使った画像を覚えておく。
+    private const int CacheLimit = 600;
+    private static readonly Dictionary<string, BitmapImage> cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Queue<string> cacheOrder = new();
+
+    public static void Forget(string path) => cache.Remove(path);
+
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string path || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (value is not string path || string.IsNullOrWhiteSpace(path))
+            return null;
+        if (cache.TryGetValue(path, out BitmapImage? cached))
+            return cached;
+        if (!File.Exists(path))
             return null;
 
         try
@@ -40,6 +51,10 @@ public sealed class ThumbnailImageConverter : IValueConverter
             image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
             image.EndInit();
             image.Freeze();
+            cache[path] = image;
+            cacheOrder.Enqueue(path);
+            if (cacheOrder.Count > CacheLimit)
+                cache.Remove(cacheOrder.Dequeue());
             return image;
         }
         catch
@@ -62,6 +77,15 @@ public partial class MainWindow : Window
 
     // 画面に表示する動画一覧
     private readonly ObservableCollection<VideoItem> displayedVideos = new();
+    // 表示すべき動画の全体。多いときは、残りを少しずつ displayedVideos に足していく。
+    private List<VideoItem> listedVideos = new();
+    private const int FirstBatchSize = 40;
+    private const int NextBatchSize = 20;
+    private int fillGeneration;
+    private bool refreshSuspended;
+    private readonly Dictionary<string, DateTime> createdTimeCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Threading.SemaphoreSlim thumbnailSlots = new(2);
+    private int pendingThumbnails;
 
     private CategoryItem? selectedCategory;
     private VideoItem? playbackVideo;
@@ -76,6 +100,8 @@ public partial class MainWindow : Window
         public bool ShowStart { get; set; } = true;
         public bool ShowDamage { get; set; } = true;
         public bool ShowNotes { get; set; }
+        public int SortIndex { get; set; }
+        public int FilterIndex { get; set; }
     }
     private ListViewSettings listViewSettings = new();
 
@@ -216,7 +242,7 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(existing.ThumbnailPath) || !File.Exists(existing.ThumbnailPath))
                 _ = GenerateThumbnailAsync(existing);
         EmbeddedPlayer.VideoCreated += EmbeddedPlayer_VideoCreated;
-        EmbeddedPlayer.VideoMetadataChanged += (_, _) => { SaveVideos(); RefreshVideoList(); };
+        EmbeddedPlayer.VideoMetadataChanged += (_, _) => { playbackVideo?.NotifyChanged(); SaveVideos(); RefreshVideoList(); };
         EmbeddedPlayer.PreviousVideoRequested += (_, _) => NavigatePlayback(-1);
         EmbeddedPlayer.NextVideoRequested += (_, _) => NavigatePlayback(1);
         EmbeddedPlayer.FullscreenChanged += SetFullscreen;
@@ -236,7 +262,9 @@ public partial class MainWindow : Window
         {
             if (File.Exists(listViewSettingsPath))
                 listViewSettings = JsonSerializer.Deserialize<ListViewSettings>(File.ReadAllText(listViewSettingsPath)) ?? new ListViewSettings();
-            ViewModeComboBox.SelectedIndex = Math.Clamp(listViewSettings.ViewMode, 0, 2);
+            ViewModeComboBox.SelectedIndex = Math.Clamp(listViewSettings.ViewMode, 0, ViewModeComboBox.Items.Count - 1);
+            SortComboBox.SelectedIndex = Math.Clamp(listViewSettings.SortIndex, 0, SortComboBox.Items.Count - 1);
+            FilterComboBox.SelectedIndex = Math.Clamp(listViewSettings.FilterIndex, 0, FilterComboBox.Items.Count - 1);
             ShowTitleCheck.IsChecked = listViewSettings.ShowTitle;
             ShowRecipeCheck.IsChecked = listViewSettings.ShowRecipe;
             ShowStartCheck.IsChecked = listViewSettings.ShowStart;
@@ -270,17 +298,13 @@ public partial class MainWindow : Window
             2 => (DataTemplate)FindResource("DetailVideoTemplate"),
             _ => (DataTemplate)FindResource("ThumbnailVideoTemplate")
         };
-        foreach (VideoItem video in Videos)
-        {
-            video.TitleVisibility = listViewSettings.ShowTitle ? Visibility.Visible : Visibility.Collapsed;
-            video.ComboRecipe = video.ComboRecipe ?? "";
-            video.RecipeVisibility = listViewSettings.ShowRecipe ? Visibility.Visible : Visibility.Collapsed;
-            video.StartVisibility = listViewSettings.ShowStart ? Visibility.Visible : Visibility.Collapsed;
-            video.DamageVisibility = listViewSettings.ShowDamage ? Visibility.Visible : Visibility.Collapsed;
-            video.NotesVisibility = listViewSettings.ShowNotes ? Visibility.Visible : Visibility.Collapsed;
-        }
-        VideoList.Items.Refresh();
+        ApplyDisplayFields();
     }
+
+    private void ApplyDisplayFields()
+        => ListDisplayOptions.Current.Update(
+            listViewSettings.ShowTitle, listViewSettings.ShowRecipe, listViewSettings.ShowStart,
+            listViewSettings.ShowDamage, listViewSettings.ShowNotes);
 
     private void ViewModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -298,7 +322,7 @@ public partial class MainWindow : Window
         listViewSettings.ShowStart = ShowStartCheck.IsChecked == true;
         listViewSettings.ShowDamage = ShowDamageCheck.IsChecked == true;
         listViewSettings.ShowNotes = ShowNotesCheck.IsChecked == true;
-        ApplyListViewSettings();
+        ApplyDisplayFields();
         SaveListViewSettings();
     }
 
@@ -487,7 +511,7 @@ public partial class MainWindow : Window
     private void RefreshVideoList()
     {
         // XAML初期化中・再入中・終了処理中は一覧を更新しない。
-        if (!uiInitialized || refreshInProgress || VideoCountText == null || VideoListTitle == null)
+        if (!uiInitialized || refreshSuspended || refreshInProgress || VideoCountText == null || VideoListTitle == null)
             return;
 
         refreshInProgress = true;
@@ -542,18 +566,7 @@ public partial class MainWindow : Window
 
             // UI更新前に必ず実体化。Clear() による列挙元への影響を遮断する。
             List<VideoItem> result = sortedVideos.ToList();
-            foreach (VideoItem video in result)
-            {
-                video.TitleVisibility = listViewSettings.ShowTitle ? Visibility.Visible : Visibility.Collapsed;
-                video.RecipeVisibility = listViewSettings.ShowRecipe ? Visibility.Visible : Visibility.Collapsed;
-                video.StartVisibility = listViewSettings.ShowStart ? Visibility.Visible : Visibility.Collapsed;
-                video.DamageVisibility = listViewSettings.ShowDamage ? Visibility.Visible : Visibility.Collapsed;
-                video.NotesVisibility = listViewSettings.ShowNotes ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            displayedVideos.Clear();
-            foreach (VideoItem video in result)
-                displayedVideos.Add(video);
+            ShowVideos(result);
 
             UpdatePlaybackNavigation();
             VideoCountText.Text = $"{result.Count}本の動画";
@@ -580,6 +593,8 @@ public partial class MainWindow : Window
             // 一覧の更新失敗でアプリ全体を終了させない。
             try
             {
+                fillGeneration++;
+                listedVideos = new List<VideoItem>();
                 displayedVideos.Clear();
                 VideoCountText.Text = "動画一覧を更新できませんでした";
             }
@@ -588,6 +603,52 @@ public partial class MainWindow : Window
         finally
         {
             refreshInProgress = false;
+        }
+    }
+
+    // 一覧の中身を差し替える。変わった分だけを反映し、スクロール位置をなるべく保つ。
+    private void ShowVideos(List<VideoItem> videos)
+    {
+        bool filled = displayedVideos.Count == listedVideos.Count;
+        listedVideos = videos;
+        if (filled && TryApplyDifference(videos))
+            return;
+
+        int generation = ++fillGeneration;
+        displayedVideos.Clear();
+        foreach (VideoItem video in videos.Take(FirstBatchSize))
+            displayedVideos.Add(video);
+        if (videos.Count > FirstBatchSize)
+            _ = FillRemainingAsync(videos, generation);
+    }
+
+    private bool TryApplyDifference(List<VideoItem> videos)
+    {
+        var before = displayedVideos.ToHashSet();
+        var after = videos.ToHashSet();
+        int changes = before.Count(v => !after.Contains(v)) + after.Count(v => !before.Contains(v));
+        if (changes > FirstBatchSize || !displayedVideos.Where(after.Contains).SequenceEqual(videos.Where(before.Contains)))
+            return false;
+
+        for (int i = displayedVideos.Count - 1; i >= 0; i--)
+            if (!after.Contains(displayedVideos[i]))
+                displayedVideos.RemoveAt(i);
+        for (int i = 0; i < videos.Count; i++)
+            if (!before.Contains(videos[i]))
+                displayedVideos.Insert(i, videos[i]);
+        return true;
+    }
+
+    // 操作を妨げないよう、手が空いたときに残りを足していく。
+    private async Task FillRemainingAsync(List<VideoItem> videos, int generation)
+    {
+        for (int i = FirstBatchSize; i < videos.Count; i += NextBatchSize)
+        {
+            await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            if (generation != fillGeneration)
+                return;
+            foreach (VideoItem video in videos.Skip(i).Take(NextBatchSize))
+                displayedVideos.Add(video);
         }
     }
 
@@ -630,6 +691,7 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is VideoItem video)
         {
             video.IsFavorite = !video.IsFavorite;
+            video.NotifyChanged();
             SaveVideos(); RefreshVideoList();
         }
     }
@@ -639,18 +701,22 @@ public partial class MainWindow : Window
         var video = GetContextVideo(sender);
         if (video == null) return;
         video.IsFavorite = !video.IsFavorite;
+        video.NotifyChanged();
         SaveVideos(); RefreshVideoList();
     }
 
     // 動画ファイルの作成日時を取得
     private DateTime GetVideoCreatedTime(VideoItem video)
     {
+        if (createdTimeCache.TryGetValue(video.FilePath ?? "", out DateTime cached))
+            return cached;
+
         try
         {
             if (!string.IsNullOrWhiteSpace(video.FilePath) &&
                 File.Exists(video.FilePath))
             {
-                return File.GetCreationTime(video.FilePath);
+                return createdTimeCache[video.FilePath] = File.GetCreationTime(video.FilePath);
             }
         }
         catch
@@ -689,6 +755,8 @@ public partial class MainWindow : Window
             FilterComboBox.SelectedIndex = 0;
             return;
         }
+        listViewSettings.FilterIndex = FilterComboBox.SelectedIndex;
+        SaveListViewSettings();
         RefreshVideoList();
     }
 
@@ -748,7 +816,7 @@ public partial class MainWindow : Window
             // ContextMenu の対象動画を優先して判定する。
             // 検索で非表示になった項目や、前の表示状態の選択が混ざらないようにする。
             VideoItem? contextVideo = GetContextVideo(sender);
-            HashSet<VideoItem> currentlyDisplayed = displayedVideos.ToHashSet();
+            HashSet<VideoItem> currentlyDisplayed = listedVideos.ToHashSet();
             List<VideoItem> selected = VideoList.SelectedItems
                 .OfType<VideoItem>()
                 .Where(video => Videos.Contains(video) && currentlyDisplayed.Contains(video))
@@ -899,19 +967,19 @@ public partial class MainWindow : Window
     private void NavigatePlayback(int direction)
     {
         if (playbackVideo == null) return;
-        int currentIndex = displayedVideos.IndexOf(playbackVideo);
+        int currentIndex = listedVideos.IndexOf(playbackVideo);
         int targetIndex = currentIndex + direction;
-        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= displayedVideos.Count) return;
-        OpenVideoInPlayback(displayedVideos[targetIndex]);
+        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= listedVideos.Count) return;
+        OpenVideoInPlayback(listedVideos[targetIndex]);
     }
 
     private void UpdatePlaybackNavigation()
     {
         if (EmbeddedPlayer == null) return;
-        int currentIndex = playbackVideo == null ? -1 : displayedVideos.IndexOf(playbackVideo);
+        int currentIndex = playbackVideo == null ? -1 : listedVideos.IndexOf(playbackVideo);
         EmbeddedPlayer.SetNavigationAvailability(
             currentIndex > 0,
-            currentIndex >= 0 && currentIndex < displayedVideos.Count - 1);
+            currentIndex >= 0 && currentIndex < listedVideos.Count - 1);
     }
 
     private void EmbeddedPlayer_VideoCreated(object? sender, VideoItem created)
@@ -937,6 +1005,8 @@ public partial class MainWindow : Window
         if (!uiInitialized)
             return;
 
+        listViewSettings.SortIndex = SortComboBox.SelectedIndex;
+        SaveListViewSettings();
         RefreshVideoList();
     }
 
@@ -989,6 +1059,7 @@ public partial class MainWindow : Window
 
             int importedCount = 0;
 
+            refreshSuspended = true;
             foreach (string filePath in dialog.FileNames)
             {
                 bool alreadyRegistered = false;
@@ -1019,6 +1090,8 @@ public partial class MainWindow : Window
 
                 importedCount++;
             }
+            refreshSuspended = false;
+            RefreshVideoList();
 
             if (importedCount > 0)
             {
@@ -1043,6 +1116,10 @@ public partial class MainWindow : Window
         {
             LogError(ex);
             MessageBox.Show(ex.ToString(), "動画インポートエラー");
+        }
+        finally
+        {
+            refreshSuspended = false;
         }
     }
 
@@ -2019,6 +2096,7 @@ public partial class MainWindow : Window
         var dialog = new VideoInfoWindow(video) { Owner = this };
         if (dialog.ShowDialog() == true)
         {
+            video.NotifyChanged();
             SaveVideos();
             RefreshVideoList();
         }
@@ -2103,8 +2181,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool thumbnailsChanged;
+
     private async Task GenerateThumbnailAsync(VideoItem video)
     {
+        pendingThumbnails++;
+        // 動画が多いときにFFmpegを大量に同時起動しないよう、2本ずつ処理する。
+        await thumbnailSlots.WaitAsync();
         try
         {
             if (!video.FileExists) return;
@@ -2140,11 +2223,23 @@ public partial class MainWindow : Window
             if (File.Exists(thumb))
             {
                 video.ThumbnailPath = thumb;
-                SaveVideos();
-                Dispatcher.Invoke(RefreshVideoList);
+                ThumbnailImageConverter.Forget(thumb);
+                video.NotifyChanged();
+                thumbnailsChanged = true;
             }
         }
         catch (Exception ex) { LogError(ex); }
+        finally
+        {
+            thumbnailSlots.Release();
+            pendingThumbnails--;
+            // 1枚ごとではなく、まとめて保存する。
+            if (thumbnailsChanged && (pendingThumbnails == 0 || pendingThumbnails % 20 == 0))
+            {
+                SaveVideos();
+                if (pendingThumbnails == 0) thumbnailsChanged = false;
+            }
+        }
     }
 
     private string FindFfmpeg() => AppSettings.ResolveFfmpeg(appSettings.FfmpegPath);
