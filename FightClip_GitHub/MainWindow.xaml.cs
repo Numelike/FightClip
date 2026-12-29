@@ -644,7 +644,7 @@ public partial class MainWindow : Window
     {
         for (int i = FirstBatchSize; i < videos.Count; i += NextBatchSize)
         {
-            await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             if (generation != fillGeneration)
                 return;
             foreach (VideoItem video in videos.Skip(i).Take(NextBatchSize))
