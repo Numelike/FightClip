@@ -2,7 +2,6 @@
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Text.Json;
 
 namespace FightClip;
 
@@ -17,19 +16,14 @@ public class VideoLibrary
     public ObservableCollection<VideoItem> Videos { get; private set; }
         = new();
 
-    // 動画情報を読み込む
-    public void Load()
+    // 動画情報を読み込む。バックアップから復元した場合は true を返す。
+    public bool Load()
     {
-        if (!File.Exists(filePath))
-            return;
-
-        string json = File.ReadAllText(filePath);
-
         var loadedVideos =
-            JsonSerializer.Deserialize<ObservableCollection<VideoItem>>(json);
+            JsonStore.Load<ObservableCollection<VideoItem>>(filePath, out bool restored);
 
         if (loadedVideos == null)
-            return;
+            return false;
 
         Videos.Clear();
 
@@ -37,25 +31,10 @@ public class VideoLibrary
         {
             Videos.Add(video);
         }
+
+        return restored;
     }
 
     // 動画情報を保存する
-    public void Save()
-    {
-        string? directory = Path.GetDirectoryName(filePath);
-
-        if (directory != null)
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true
-        };
-
-        string json = JsonSerializer.Serialize(Videos, options);
-
-        File.WriteAllText(filePath, json);
-    }
+    public void Save() => JsonStore.Save(filePath, Videos);
 }

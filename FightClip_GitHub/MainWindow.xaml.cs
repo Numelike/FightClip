@@ -88,6 +88,12 @@ public partial class MainWindow : Window
 
     private ScreenRecorder? screenRecorder;
     private bool recordingSessionActive;
+    private bool recordingStarting;
+    private bool recordingStopping;
+    private bool closeAfterRecording;
+    // 読み込みに失敗したデータを、空の内容で上書きしないための印。
+    private bool categorySaveBlocked;
+    private bool videoSaveBlocked;
     private bool uiInitialized;
     private bool refreshInProgress;
     private bool suppressFilterSelectionChanged;
@@ -314,18 +320,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private static void ShowRestoredMessage(string dataName)
+        => MessageBox.Show(
+            $"{dataName}のファイルが読み込めなかったため、ひとつ前に保存した内容から復元しました。\n" +
+            "直前の変更が失われている場合があります。",
+            "データを復元しました",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+
     // カテゴリーをファイルから読み込む
     private void LoadCategories()
     {
         try
         {
-            if (!File.Exists(categoryFilePath))
-                return;
-
-            string json = File.ReadAllText(categoryFilePath);
-
             var loadedCategories =
-                JsonSerializer.Deserialize<ObservableCollection<CategoryItem>>(json);
+                JsonStore.Load<ObservableCollection<CategoryItem>>(categoryFilePath, out bool restored);
 
             if (loadedCategories == null)
                 return;
@@ -336,13 +345,18 @@ public partial class MainWindow : Window
             {
                 Categories.Add(category);
             }
+
+            if (restored)
+                ShowRestoredMessage("カテゴリー");
         }
         catch (Exception ex)
         {
             LogError(ex);
+            categorySaveBlocked = true;
 
             MessageBox.Show(
-                "カテゴリーの読み込みに失敗しました。\n\n" +
+                "カテゴリーの読み込みに失敗しました。\n" +
+                "元のデータを守るため、アプリを再起動するまでカテゴリーの変更は保存されません。\n\n" +
                 "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
                 "読み込みエラー",
                 MessageBoxButton.OK,
@@ -355,21 +369,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            string? directory = Path.GetDirectoryName(categoryFilePath);
+            if (categorySaveBlocked)
+                return;
 
-            if (directory != null)
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var options = new JsonSerializerOptions
-            {
-                WriteIndented = true
-            };
-
-            string json = JsonSerializer.Serialize(Categories, options);
-
-            File.WriteAllText(categoryFilePath, json);
+            JsonStore.Save(categoryFilePath, Categories);
         }
         catch (Exception ex)
         {
@@ -389,7 +392,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            videoLibrary.Load();
+            bool restored = videoLibrary.Load();
 
             Videos.Clear();
 
@@ -399,13 +402,18 @@ public partial class MainWindow : Window
             }
 
             RefreshVideoList();
+
+            if (restored)
+                ShowRestoredMessage("動画情報");
         }
         catch (Exception ex)
         {
             LogError(ex);
+            videoSaveBlocked = true;
 
             MessageBox.Show(
-                "動画情報の読み込みに失敗しました。\n\n" +
+                "動画情報の読み込みに失敗しました。\n" +
+                "元のデータを守るため、アプリを再起動するまで動画情報の変更は保存されません。\n\n" +
                 "エラー内容はデスクトップのFightClip_error.txtに記録しました。",
                 "読み込みエラー",
                 MessageBoxButton.OK,
@@ -418,6 +426,9 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (videoSaveBlocked)
+                return;
+
             videoLibrary.Videos.Clear();
 
             foreach (VideoItem video in Videos)
@@ -508,8 +519,11 @@ public partial class MainWindow : Window
             }
 
             // 「すべての動画」画面では未分類だけに絞り込める。
+            // 削除済みカテゴリーに入っていた動画も未分類として扱う。
             if (categoryId == null && filterIndex == 1)
-                filteredVideos = filteredVideos.Where(video => video.CategoryId == null);
+                filteredVideos = filteredVideos.Where(video =>
+                    video.CategoryId == null ||
+                    FindCategoryById(Categories, video.CategoryId.Value) == null);
 
             IEnumerable<VideoItem> sortedVideos = sortIndex switch
             {
@@ -571,6 +585,15 @@ public partial class MainWindow : Window
         {
             refreshInProgress = false;
         }
+    }
+
+    // 選択中のカテゴリーが（親ごと）削除されたら「すべての動画」に戻す。
+    private void ClearDeletedCategorySelection()
+    {
+        if (selectedCategory == null || FindCategoryById(Categories, selectedCategory.Id) != null)
+            return;
+        selectedCategory = null;
+        UpdateUnclassifiedFilterVisibility();
     }
 
     private static CategoryItem? FindCategoryById(
@@ -1100,6 +1123,7 @@ public partial class MainWindow : Window
         };
         window.ShowDialog();
         CategoryTree.Items.Refresh();
+        ClearDeletedCategorySelection();
         RefreshVideoList();
     }
 
@@ -1460,6 +1484,7 @@ public partial class MainWindow : Window
             if (RemoveCategory(Categories, categoryToDelete))
             {
                 SaveCategories();
+                ClearDeletedCategorySelection();
                 RefreshVideoList();
             }
         }
@@ -1628,6 +1653,19 @@ public partial class MainWindow : Window
         return hotKeyRegistered;
     }
 
+    // 録画中に閉じられたら、保存とライブラリ登録を終えてから閉じる。
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || (!recordingSessionActive && !recordingStopping))
+            return;
+
+        e.Cancel = true;
+        closeAfterRecording = true;
+        CaptureStatusText.Text = "録画を保存しています。終わると自動で閉じます。";
+        _ = StopRecordingAsync();
+    }
+
     private void MainWindow_Closed(object? sender, EventArgs e)
     {
         IntPtr handle = new WindowInteropHelper(this).Handle;
@@ -1650,7 +1688,7 @@ public partial class MainWindow : Window
         {
             handled = true;
 
-            if (selectionInProgress)
+            if (selectionInProgress || recordingStarting || recordingStopping)
                 return IntPtr.Zero;
 
             if (recordingSessionActive)
@@ -1684,7 +1722,7 @@ public partial class MainWindow : Window
         object sender,
         RoutedEventArgs e)
     {
-        if (recordingSessionActive || selectionInProgress)
+        if (recordingSessionActive || recordingStarting || selectionInProgress)
             return;
 
         try
@@ -1727,9 +1765,11 @@ public partial class MainWindow : Window
     // グローバルホットキーから録画を開始する
     private async Task StartRecordingAsync(Rect selectedBounds)
     {
-        if (recordingSessionActive || screenRecorder != null)
+        if (recordingSessionActive || recordingStarting || screenRecorder != null)
             return;
 
+        // カウントダウン中の再入（二重録画）を防ぐ。
+        recordingStarting = true;
         try
         {
             int countdownSeconds = CountdownComboBox.SelectedIndex switch
@@ -1775,12 +1815,12 @@ public partial class MainWindow : Window
 
             recordingSessionActive = true;
 
-            RecordButton.Content = "■ 録画中（F9で停止）";
+            RecordButton.Content = $"■ 録画中（{FormatRecordingHotKey()}で停止）";
             RecordButton.Background =
                 new SolidColorBrush(Color.FromRgb(70, 150, 90));
             CountdownComboBox.IsEnabled = false;
             RecordPcAudioCheckBox.IsEnabled = false;
-            CaptureStatusText.Text = "● 録画中  /  F9：停止して保存";
+            CaptureStatusText.Text = $"● 録画中  /  {FormatRecordingHotKey()}：停止して保存";
         }
         catch (Exception ex)
         {
@@ -1813,14 +1853,19 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+        finally
+        {
+            recordingStarting = false;
+        }
     }
 
     // 録画停止・保存・ライブラリ登録
     private async Task StopRecordingAsync()
     {
-        if (screenRecorder == null)
+        if (screenRecorder == null || recordingStopping)
             return;
 
+        recordingStopping = true;
         RecordButton.IsEnabled = false;
 
         try
@@ -1857,7 +1902,7 @@ public partial class MainWindow : Window
                     _ = GenerateThumbnailAsync(recordedVideo);
                 }
 
-                CaptureStatusText.Text = "録画を保存しました  /  F9：次の録画を開始";
+                CaptureStatusText.Text = $"録画を保存しました  /  {FormatRecordingHotKey()}：次の録画を開始";
             }
             else
             {
@@ -1865,6 +1910,10 @@ public partial class MainWindow : Window
                     "録画ファイルが見つかりませんでした。",
                     recordingOutputPath);
             }
+
+            if (!string.IsNullOrWhiteSpace(screenRecorder.Warning))
+                MessageBox.Show(screenRecorder.Warning, "録画の音声について",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
@@ -1892,10 +1941,11 @@ public partial class MainWindow : Window
             CountdownComboBox.IsEnabled = true;
             RecordPcAudioCheckBox.IsEnabled = true;
 
-            if (selectedCaptureBounds.HasValue)
-                CaptureStatusText.Text = "録画範囲設定済み  /  F9：録画開始・停止";
-            else
-                UpdateCaptureStatus();
+            UpdateCaptureStatus();
+            recordingStopping = false;
+
+            if (closeAfterRecording)
+                _ = Dispatcher.BeginInvoke(new Action(Close));
         }
     }
 

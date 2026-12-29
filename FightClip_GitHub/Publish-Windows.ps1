@@ -14,6 +14,10 @@ try {
         throw 'FFmpeg is missing. Run Prepare-FFmpeg.cmd first.'
     }
 
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md'))) {
+        throw 'THIRD-PARTY-NOTICES.md is missing. It must be included in the distribution package.'
+    }
+
     $dotnetCommand = Get-Command dotnet -ErrorAction SilentlyContinue
     if ($null -eq $dotnetCommand) {
         throw '.NET SDK was not found. Install the .NET 10 SDK, then run this script again.'

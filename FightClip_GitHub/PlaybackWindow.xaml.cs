@@ -73,6 +73,8 @@ public partial class PlaybackWindow : UserControl
     }
     private void PlaybackView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // 秒数の入力中は、文字入力とカーソル移動を優先する。
+        if (e.Key != Key.Escape && Keyboard.FocusedElement is TextBox) return;
         if (e.Key == Key.Space) { PlayPause_Click(this, new RoutedEventArgs()); e.Handled = true; }
         else if (e.Key == Key.Left || e.Key == Key.Right)
         {
