@@ -169,7 +169,7 @@
                     <Button Content="オプション" Click="Options_Click"
                             HorizontalContentAlignment="Center" Padding="8,7"
                             Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
-                    <TextBlock Text="0.1.0 β版  |  © 2026 puputa"
+                    <TextBlock Text="0.2.0 β版  |  © 2026 puputa"
                                Foreground="{DynamicResource Theme_777777}" FontSize="10"
                                HorizontalAlignment="Center" Margin="0,9,0,0"/>
                 </StackPanel>
