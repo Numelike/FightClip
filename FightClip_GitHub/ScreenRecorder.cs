@@ -50,6 +50,12 @@ public class ScreenRecorder : IDisposable
     /// <summary>録画は保存できたが、利用者に伝えるべき問題があった場合の説明。</summary>
     public string? Warning { get; private set; }
 
+    /// <summary>
+    /// 録画の途中で画面の取り込みが続けられなくなったときに、取り込みスレッドから呼ばれる。
+    /// 受け取った側が StopAsync を呼ぶと、そこまでの録画が保存される。
+    /// </summary>
+    public event Action<Exception>? CaptureFailed;
+
     // WASAPIのQPC時刻と同じ100ナノ秒単位の現在時刻。
     private static long Now()
         => (long)(Stopwatch.GetTimestamp() * (10_000_000.0 / Stopwatch.Frequency));
@@ -293,6 +299,7 @@ public class ScreenRecorder : IDisposable
         {
             captureException = ex;
             isRecording = false;
+            CaptureFailed?.Invoke(ex);
         }
     }
 
@@ -329,11 +336,13 @@ public class ScreenRecorder : IDisposable
                 if (ffmpegErrorTask != null)
                     ffmpegError = await ffmpegErrorTask;
 
-                if (captureException != null)
-                    throw new InvalidOperationException("画面キャプチャ中にエラーが発生しました。", captureException);
                 if (ffmpegProcess.ExitCode != 0)
                     throw new InvalidOperationException(
-                        $"FFmpegが終了コード {ffmpegProcess.ExitCode} で終了しました。\n{ffmpegError}");
+                        $"FFmpegが終了コード {ffmpegProcess.ExitCode} で終了しました。\n{ffmpegError}", captureException);
+                // 1コマでも取り込めていれば、そこまでの映像は使えるので保存を続ける。
+                if (captureException != null && Interlocked.Read(ref framesWritten) == 0)
+                    throw new InvalidOperationException(
+                        "画面を取り込めませんでした。\n" + captureException.Message, captureException);
             }
             finally
             {
@@ -343,7 +352,12 @@ public class ScreenRecorder : IDisposable
             }
         }
 
-        if (audioCaptureException != null)
+        if (captureException != null)
+            Warning = "画面を取り込めなくなったため、録画が途中で止まりました。\n" +
+                "止まるまでの録画は保存し、ライブラリに登録しました。\n" +
+                "続きを録画するには、もう一度録画を開始してください。\n\n" +
+                captureException.Message;
+        else if (audioCaptureException != null)
             Warning = "録画中にPC音声の録音が止まりました。止まった後の部分は無音で保存されています。\n" +
                 audioCaptureException.Message;
 
