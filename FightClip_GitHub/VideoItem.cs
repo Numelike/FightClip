@@ -1,12 +1,18 @@
 ﻿
 using System;
 using System.IO;
-using System.Text.Json.Serialization;
+using System.ComponentModel;
 
 namespace FightClip;
 
-public class VideoItem
+public class VideoItem : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    // 内容を書き換えた後に呼ぶと、一覧のこの動画の表示だけが更新される。
+    public void NotifyChanged()
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+
     // 動画固有のID
     public Guid Id { get; set; } = Guid.NewGuid();
 
@@ -32,12 +38,6 @@ public class VideoItem
     public string TagsDisplay => Tags == null || Tags.Count == 0 ? "" : string.Join("  ·  ", Tags);
     public string FavoriteGlyph => IsFavorite ? "★" : "☆";
 
-
-    [JsonIgnore] public System.Windows.Visibility TitleVisibility { get; set; } = System.Windows.Visibility.Visible;
-    [JsonIgnore] public System.Windows.Visibility RecipeVisibility { get; set; } = System.Windows.Visibility.Visible;
-    [JsonIgnore] public System.Windows.Visibility StartVisibility { get; set; } = System.Windows.Visibility.Visible;
-    [JsonIgnore] public System.Windows.Visibility DamageVisibility { get; set; } = System.Windows.Visibility.Visible;
-    [JsonIgnore] public System.Windows.Visibility NotesVisibility { get; set; } = System.Windows.Visibility.Collapsed;
 
     // FightClipが録画して管理しているファイルかどうか
     public bool IsManagedRecording { get; set; }
