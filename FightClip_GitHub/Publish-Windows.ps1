@@ -4,7 +4,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $project = Join-Path $root 'FightClip.csproj'
 $ffmpeg = Join-Path $root 'FFmpeg\ffmpeg.exe'
 $publish = Join-Path $root 'publish\win-x64'
-$zip = Join-Path $root 'FightClip_0.2.0_beta_win-x64.zip'
+$zip = Join-Path $root 'FightClip_0.2.1_beta_win-x64.zip'
 
 try {
     if (-not (Test-Path -LiteralPath $project)) {
