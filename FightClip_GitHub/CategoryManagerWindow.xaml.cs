@@ -128,10 +128,11 @@ public partial class CategoryManagerWindow : Window
     {
         var dialog = new Window { Title = title, Width = 360, Height = 160,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
-            Background = System.Windows.Media.Brushes.White, Owner = Application.Current.Windows
+            Background = (Brush)Application.Current.FindResource("Theme_202020"),
+            Foreground = (Brush)Application.Current.FindResource("Theme_F0F2F6"), Owner = Application.Current.Windows
                 .OfType<Window>().FirstOrDefault(w => w.IsActive) };
         var panel = new StackPanel { Margin = new Thickness(16) };
-        var input = new TextBox { Text = initial, Margin = new Thickness(0, 0, 0, 12), Height = 28 };
+        var input = new TextBox { Text = initial, Margin = new Thickness(0, 0, 0, 12), Height = 32 };
         var ok = new Button { Content = "決定", Width = 80, IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
         ok.Click += (_, _) => dialog.DialogResult = true;
         panel.Children.Add(input); panel.Children.Add(ok); dialog.Content = panel;

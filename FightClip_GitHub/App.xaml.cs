@@ -1,6 +1,8 @@
 using System.Configuration;
 using System.Data;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 
 namespace FightClip;
 
@@ -14,6 +16,22 @@ public partial class App : Application
         base.OnStartup(e);
         // FightClipはダークテーマ固定。ライトテーマ切替は無効化。
         ApplyTheme("Dark");
+        // どの画面のタイトルバーも暗い色にそろえる。
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => UseDarkTitleBar((Window)sender)));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private static void UseDarkTitleBar(Window window)
+    {
+        const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        int enabled = 1;
+        // 対応していない古いWindowsではエラー値が返るだけで、表示は変わらない。
+        if (handle != IntPtr.Zero)
+            _ = DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref enabled, sizeof(int));
     }
 
     public static void ApplyTheme(string theme)

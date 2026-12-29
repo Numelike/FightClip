@@ -219,6 +219,7 @@ public partial class MainWindow : Window
         EmbeddedPlayer.VideoMetadataChanged += (_, _) => { SaveVideos(); RefreshVideoList(); };
         EmbeddedPlayer.PreviousVideoRequested += (_, _) => NavigatePlayback(-1);
         EmbeddedPlayer.NextVideoRequested += (_, _) => NavigatePlayback(1);
+        EmbeddedPlayer.FullscreenChanged += SetFullscreen;
 
         // XAMLと初期データの読み込みが終わってから一覧更新を有効にする。
         uiInitialized = true;
@@ -514,6 +515,9 @@ public partial class MainWindow : Window
                     (v.StartCondition ?? string.Empty).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                     (v.Damage ?? string.Empty).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                     (v.Notes ?? string.Empty).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    (v.PlayerName ?? string.Empty).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    (v.OpponentName ?? string.Empty).Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                    (v.MatchResult is not (null or "未設定") && v.MatchResult.Contains(query, StringComparison.CurrentCultureIgnoreCase)) ||
                     (v.Tags ?? new List<string>()).Any(t =>
                         !string.IsNullOrEmpty(t) && t.Contains(query, StringComparison.CurrentCultureIgnoreCase)));
             }
@@ -866,6 +870,30 @@ public partial class MainWindow : Window
         EmbeddedPlayer.LoadVideo(video);
         UpdatePlaybackNavigation();
         EmbeddedPlayer.Focus();
+    }
+
+    private WindowState stateBeforeFullscreen;
+
+    private void SetFullscreen(bool fullscreen)
+    {
+        if (fullscreen)
+        {
+            stateBeforeFullscreen = WindowState;
+            SidebarColumn.Width = new GridLength(0);
+            // 最大化したまま枠を消すとタスクバーが残るため、一度通常表示に戻す。
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            SidebarColumn.Width = new GridLength(230);
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = stateBeforeFullscreen;
+        }
     }
 
     private void NavigatePlayback(int direction)
