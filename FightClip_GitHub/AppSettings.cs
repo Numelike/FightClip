@@ -15,6 +15,9 @@ public sealed class AppSettings
     public double DefaultVolume { get; set; } = 100;
     public bool LoopPlayback { get; set; }
     public string Language { get; set; } = "ja-JP";
+    public string RecordingHotKey { get; set; } = "F9";
+    // Win32 MOD_* flags: ALT=1, CTRL=2, SHIFT=4, WIN=8
+    public int RecordingHotKeyModifiers { get; set; } = 0;
 
     public static AppSettings Load()
     {

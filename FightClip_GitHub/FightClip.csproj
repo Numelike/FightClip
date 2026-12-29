@@ -6,11 +6,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <ApplicationIcon>Assets\FightClipIcon.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\FightClipExplorer.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\FightClipIcon.ico" />
+    <Resource Include="Assets\FightClipExplorer.ico" />
     <Resource Include="Assets\FightClipLogo.png" />
   </ItemGroup>
 

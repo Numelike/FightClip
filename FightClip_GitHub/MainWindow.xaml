@@ -9,15 +9,49 @@
         Width="1200"
         MinHeight="600"
         MinWidth="900"
-        Background="#181818"
-        Foreground="White">
+        Background="{DynamicResource Theme_181818}"
+        Foreground="{DynamicResource Theme_F0F2F6}">
 
     <Window.Resources>
+        <!-- Main-window scrollbar theme: slim thumb, no arrow buttons, never overlays content -->
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Background" Value="{DynamicResource Theme_ScrollTrack}"/>
+            <Setter Property="Margin" Value="5,2,1,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ScrollBar}">
+                        <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbBorder" Background="{DynamicResource Theme_ScrollThumb}" CornerRadius="5" Margin="1"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource Theme_ScrollThumbHover}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource Theme_477FCB}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <local:ThumbnailImageConverter x:Key="ThumbnailImageConverter"/>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#F0F2F6"/>
-            <Setter Property="Background" Value="#343A44"/>
-            <Setter Property="BorderBrush" Value="#4B5565"/>
+            <Setter Property="Foreground" Value="{DynamicResource Theme_F0F2F6}"/>
+            <Setter Property="Background" Value="{DynamicResource Theme_343A44}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Theme_4B5565}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="11,7"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -34,11 +68,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#454E5C"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#68768A"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource Theme_454E5C}"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource Theme_68768A}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#252B34"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource Theme_252B34}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
@@ -52,10 +86,10 @@
             <Border x:Name="ThumbnailCardBorder" CornerRadius="7" Padding="10" Margin="0,0,8,10" Width="210">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="Background" Value="#303030"/>
+                        <Setter Property="Background" Value="{DynamicResource Theme_303030}"/>
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#39414D"/>
+                                <Setter Property="Background" Value="{DynamicResource Theme_39414D}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -66,29 +100,29 @@
                         <Button Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click"
                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
                                 Width="30" Height="30" Padding="0" FontSize="17" FontWeight="Bold"
-                                Background="#D91B2430" BorderBrush="#667080" BorderThickness="1"
-                                Foreground="#FFD166" ToolTip="お気に入りを切り替え"/>
+                                Background="#30D91B24" BorderBrush="{DynamicResource Theme_667080}" BorderThickness="1"
+                                Foreground="{DynamicResource Theme_FFD166}" ToolTip="お気に入りを切り替え"/>
                     </Grid>
                     <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="#DCE2EA" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding StartCondition}" Visibility="{Binding StartVisibility}" Foreground="#AAB5C4" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                    <TextBlock Text="{Binding Damage}" Visibility="{Binding DamageVisibility}" Foreground="#E4C477" FontSize="11" Margin="0,2,0,0"/>
-                    <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="#AAB5C4" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                    <TextBlock Text="{Binding TagsDisplay}" Foreground="#D2B46B" FontSize="10" Margin="0,5,0,0"/>
+                    <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_DCE2EA}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock Text="{Binding StartCondition}" Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="{Binding Damage}" Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                    <TextBlock Text="{Binding TagsDisplay}" Foreground="{DynamicResource Theme_D2B46B}" FontSize="10" Margin="0,5,0,0"/>
                 </StackPanel>
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="CompactVideoTemplate">
-            <Border Background="#303030" CornerRadius="5" Padding="8" Margin="0,0,0,5">
+            <Border Background="{DynamicResource Theme_303030}" CornerRadius="5" Padding="8" Margin="0,0,0,5">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Image Source="{Binding ThumbnailPath, Converter={StaticResource ThumbnailImageConverter}}" Width="64" Height="42" Stretch="UniformToFill"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="#DCE2EA" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Foreground="#AAB5C4" FontSize="11"><Run Text="{Binding StartCondition}"/><Run Text="  /  "/><Run Text="{Binding Damage}"/></TextBlock>
-                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="#AAB5C4" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_DCE2EA}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11"><Run Text="{Binding StartCondition}"/><Run Text="  /  "/><Run Text="{Binding Damage}"/></TextBlock>
+                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="#F2C14E"/>
+                    <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -99,17 +133,17 @@
             <VirtualizingStackPanel Orientation="Vertical" IsItemsHost="True"/>
         </ItemsPanelTemplate>
         <DataTemplate x:Key="DetailVideoTemplate">
-            <Border Background="#303030" CornerRadius="4" Padding="8" Margin="0,0,0,3">
+            <Border Background="{DynamicResource Theme_303030}" CornerRadius="4" Padding="8" Margin="0,0,0,3">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="#E4E8EF" TextWrapping="Wrap"/>
-                        <TextBlock Visibility="{Binding StartVisibility}" Foreground="#AAB5C4" FontSize="11"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
-                        <TextBlock Visibility="{Binding DamageVisibility}" Foreground="#E4C477" FontSize="11"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
-                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="#AAB5C4" FontSize="11" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding TagsDisplay}" Foreground="#D2B46B" FontSize="10"/>
+                        <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_E4E8EF}" TextWrapping="Wrap"/>
+                        <TextBlock Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
+                        <TextBlock Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_E4C477}" FontSize="11"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
+                        <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding TagsDisplay}" Foreground="{DynamicResource Theme_D2B46B}" FontSize="10"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="#F2C14E"/>
+                    <Button Grid.Column="1" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}"/>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -122,7 +156,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- 左側メニュー -->
-        <Border Grid.Column="0" Background="#222222">
+        <Border Grid.Column="0" Background="{DynamicResource Theme_222222}">
             <Grid Margin="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -133,41 +167,43 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
+                <!-- ロゴは以前の表示方式に戻し、余計な背景枠・内側余白による欠けを防ぐ -->
                 <Image Grid.Row="0"
                        Source="Assets/FightClipLogo.png"
                        Width="190"
                        Height="64"
                        Stretch="Uniform"
                        HorizontalAlignment="Left"
+                       VerticalAlignment="Top"
                        Margin="0,4,0,28"/>
 
                 <TextBlock Grid.Row="1"
                            Text="LIBRARY"
-                           Foreground="#888888"
+                           Foreground="{DynamicResource Theme_888888}"
                            FontSize="11"
                            Margin="0,0,0,15"/>
 
                 <Button Grid.Row="2"
                         Content="すべての動画"
                         Height="40"
-                        Background="#383838"
-                        Foreground="White"
+                        Background="{DynamicResource Theme_383838}"
+                        Foreground="{DynamicResource Theme_F0F2F6}"
                         BorderThickness="0"
                         HorizontalContentAlignment="Left"
                         Padding="12,0"
                         Click="ShowAllVideos_Click"/>
 
                 <DockPanel Grid.Row="3" Margin="0,30,0,15" LastChildFill="False">
-                    <TextBlock Text="CATEGORIES" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock Text="CATEGORIES" Foreground="{DynamicResource Theme_888888}" FontSize="11" VerticalAlignment="Center"/>
                     <Button Content="管理" DockPanel.Dock="Right" Click="OpenCategoryManager_Click"
-                            Padding="9,3" FontSize="11" Background="#303744" Foreground="#E8ECF3"/>
+                            Padding="9,3" FontSize="11" Background="{DynamicResource Theme_303744}" Foreground="{DynamicResource Theme_E8ECF3}"/>
                 </DockPanel>
 
                 <!-- 階層型カテゴリー一覧 -->
                 <TreeView Grid.Row="4"
                           x:Name="CategoryTree"
                           Background="Transparent"
-                          Foreground="White"
+                          Foreground="{DynamicResource Theme_F0F2F6}"
                           BorderThickness="0"
                           SelectedItemChanged="CategoryTree_SelectedItemChanged"
                           PreviewMouseRightButtonDown="CategoryTree_PreviewMouseRightButtonDown"
@@ -185,19 +221,19 @@
 
                         <SolidColorBrush
                             x:Key="{x:Static SystemColors.HighlightBrushKey}"
-                            Color="#454545"/>
+                            Color="#FF454545"/>
 
                         <SolidColorBrush
                             x:Key="{x:Static SystemColors.HighlightTextBrushKey}"
-                            Color="#FFFFFF"/>
+                            Color="#FFFFFFFF"/>
 
                         <SolidColorBrush
                             x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}"
-                            Color="#383838"/>
+                            Color="#FF383838"/>
 
                         <SolidColorBrush
                             x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}"
-                            Color="#FFFFFF"/>
+                            Color="#FFFFFFFF"/>
 
                         <HierarchicalDataTemplate
                             DataType="{x:Type local:CategoryItem}"
@@ -206,7 +242,7 @@
                             <Border Background="Transparent" Padding="8,7"
                                     HorizontalAlignment="Stretch"
                                     MinWidth="1">
-                                <TextBlock Text="{Binding Name}" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Theme_F0F2F6}" TextTrimming="CharacterEllipsis"/>
                             </Border>
 
                         </HierarchicalDataTemplate>
@@ -230,13 +266,13 @@
                                 <Trigger Property="IsMouseOver"
                                          Value="True">
                                     <Setter Property="Background"
-                                            Value="#303030"/>
+                                            Value="{DynamicResource Theme_303030}"/>
                                 </Trigger>
 
                                 <Trigger Property="IsSelected"
                                          Value="True">
                                     <Setter Property="Background"
-                                            Value="#454545"/>
+                                            Value="{DynamicResource Theme_454545}"/>
                                     <Setter Property="Foreground"
                                             Value="White"/>
                                 </Trigger>
@@ -249,9 +285,9 @@
                 <StackPanel Grid.Row="5" Margin="0,12,0,0">
                     <Button Content="オプション" Click="Options_Click"
                             HorizontalContentAlignment="Center" Padding="8,7"
-                            Background="#303030" Foreground="#D9DEE7" BorderBrush="#454545"/>
+                            Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
                     <TextBlock Text="0.1.0 β版  |  © 2026 puputa"
-                               Foreground="#777777" FontSize="10"
+                               Foreground="{DynamicResource Theme_777777}" FontSize="10"
                                HorizontalAlignment="Center" Margin="0,9,0,0"/>
                 </StackPanel>
             </Grid>
@@ -266,7 +302,7 @@
 
             <!-- 上部メニュー -->
             <Border Grid.Row="0"
-                    Background="#252525"
+                    Background="{DynamicResource Theme_252525}"
                     Padding="25,10">
 
                 <DockPanel LastChildFill="False">
@@ -281,7 +317,7 @@
                                 VerticalAlignment="Center">
 
                         <TextBlock Visibility="Collapsed" Text="録画開始カウントダウン"
-                                   Foreground="#BBBBBB"
+                                   Foreground="{DynamicResource Theme_BBBBBB}"
                                    VerticalAlignment="Center"
                                    Margin="0,0,10,0"/>
 
@@ -302,7 +338,7 @@
                         <CheckBox Visibility="Collapsed" x:Name="RecordPcAudioCheckBox"
                                   Content="PC音声"
                                   IsChecked="True"
-                                  Foreground="#DDDDDD"
+                                  Foreground="{DynamicResource Theme_DDDDDD}"
                                   VerticalAlignment="Center"
                                   Margin="0,0,18,0"/>
 
@@ -310,8 +346,8 @@
                             Click="StorageSettings_Click"
                             Padding="12,9"
                             Margin="0,0,12,0"
-                            Background="#383838"
-                            Foreground="White"
+                            Background="{DynamicResource Theme_383838}"
+                            Foreground="{DynamicResource Theme_F0F2F6}"
                             BorderThickness="0"
                             VerticalAlignment="Center"/>
 
@@ -320,15 +356,15 @@
                                     Margin="0,0,12,0">
                             <TextBlock x:Name="CaptureStatusText"
                                        Text="録画範囲未選択  /  先に範囲を選択してください"
-                                       Foreground="#BBBBBB"
+                                       Foreground="{DynamicResource Theme_BBBBBB}"
                                        FontSize="11"
                                        HorizontalAlignment="Right"
                                        Margin="0,0,0,5"/>
                             <Button x:Name="RecordButton"
                                     Content="● 録画範囲を選択"
                                     Click="RecordAreaButton_Click"
-                                    Background="#D94A4A"
-                                    Foreground="White"
+                                    Background="{DynamicResource Theme_D94A4A}"
+                                    Foreground="{DynamicResource Theme_F0F2F6}"
                                     BorderThickness="0"
                                     Padding="20,10"
                                     FontWeight="Bold"/>
@@ -404,8 +440,8 @@
                     <Button Grid.Column="4"
                             Content="＋ 動画をインポート"
                             Click="ImportVideo_Click"
-                            Background="#D94A4A"
-                            Foreground="White"
+                            Background="{DynamicResource Theme_D94A4A}"
+                            Foreground="{DynamicResource Theme_F0F2F6}"
                             BorderThickness="0"
                             Padding="20,12"
                             FontWeight="Bold"/>
@@ -413,29 +449,29 @@
 
                 <!-- 動画件数 -->
                 <DockPanel Grid.Row="1" Margin="0,0,0,14">
-                    <TextBlock x:Name="VideoCountText" Text="0本の動画" Foreground="#999999" FontSize="13" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="VideoCountText" Text="0本の動画" Foreground="{DynamicResource Theme_999999}" FontSize="13" VerticalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-                        <CheckBox x:Name="ShowTitleCheck" Content="タイトル" IsChecked="True" Foreground="#DDDDDD" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
-                        <CheckBox x:Name="ShowRecipeCheck" Content="レシピ" IsChecked="True" Foreground="#DDDDDD" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
-                        <CheckBox x:Name="ShowStartCheck" Content="始動条件" IsChecked="True" Foreground="#DDDDDD" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
-                        <CheckBox x:Name="ShowDamageCheck" Content="ダメージ" IsChecked="True" Foreground="#DDDDDD" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
-                        <CheckBox x:Name="ShowNotesCheck" Content="メモ" IsChecked="False" Foreground="#DDDDDD" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
+                        <CheckBox x:Name="ShowTitleCheck" Content="タイトル" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
+                        <CheckBox x:Name="ShowRecipeCheck" Content="レシピ" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
+                        <CheckBox x:Name="ShowStartCheck" Content="始動条件" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
+                        <CheckBox x:Name="ShowDamageCheck" Content="ダメージ" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
+                        <CheckBox x:Name="ShowNotesCheck" Content="メモ" IsChecked="False" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <TextBlock Text="検索" Foreground="#AAAAAA" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="検索" Foreground="{DynamicResource Theme_AAAAAA}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="SearchBox" Width="230" Height="34" VerticalContentAlignment="Center" ToolTip="タイトル・レシピ・始動条件・ダメージ・メモ・タグを検索" TextChanged="SearchBox_TextChanged" />
                     </StackPanel>
                 </DockPanel>
 
                 <!-- 動画一覧 -->
                 <Border Grid.Row="2"
-                        Background="#252525"
+                        Background="{DynamicResource Theme_252525}"
                         CornerRadius="8"
                         Padding="15">
 
                     <ListBox x:Name="VideoList"
                              Background="Transparent"
-                             Foreground="White"
+                             Foreground="{DynamicResource Theme_F0F2F6}"
                              BorderThickness="0"
                              SelectionMode="Extended"
                              PreviewMouseRightButtonDown="VideoList_PreviewMouseRightButtonDown"
@@ -467,10 +503,10 @@
                                 <Border CornerRadius="6" Padding="12" Margin="0,0,0,8">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#303030"/>
+                                            <Setter Property="Background" Value="{DynamicResource Theme_303030}"/>
                                             <Style.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="Background" Value="#39414D"/>
+                                                    <Setter Property="Background" Value="{DynamicResource Theme_39414D}"/>
                                                 </Trigger>
                                             </Style.Triggers>
                                         </Style>
@@ -480,14 +516,14 @@
                                         <Image Source="{Binding ThumbnailPath, Converter={StaticResource ThumbnailImageConverter}}" Width="112" Height="70" Stretch="UniformToFill" Margin="0,0,14,0"/>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding DisplayName}" Visibility="{Binding TitleVisibility}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="#E4E8EF" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                            <TextBlock Visibility="{Binding StartVisibility}" Foreground="#AAB5C4" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
-                                            <TextBlock Visibility="{Binding DamageVisibility}" Foreground="#AAB5C4" FontSize="11" TextWrapping="Wrap"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
-                                            <TextBlock Text="{Binding TagsDisplay}" FontSize="11" Foreground="#D2B46B" Margin="0,3,0,0"/>
-                                            <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="#B8C1CE" FontSize="11" TextWrapping="Wrap" MaxHeight="38" Margin="0,3,0,0"/>
-                                            <TextBlock Text="{Binding FilePath}" FontSize="10" Foreground="#777F8B" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding ComboRecipe}" Visibility="{Binding RecipeVisibility}" Foreground="{DynamicResource Theme_E4E8EF}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Visibility="{Binding StartVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="始動条件: "/><Run Text="{Binding StartCondition}"/></TextBlock>
+                                            <TextBlock Visibility="{Binding DamageVisibility}" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="11" TextWrapping="Wrap"><Run Text="ダメージ: "/><Run Text="{Binding Damage}"/></TextBlock>
+                                            <TextBlock Text="{Binding TagsDisplay}" FontSize="11" Foreground="{DynamicResource Theme_D2B46B}" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding Notes}" Visibility="{Binding NotesVisibility}" Foreground="{DynamicResource Theme_B8C1CE}" FontSize="11" TextWrapping="Wrap" MaxHeight="38" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding FilePath}" FontSize="10" Foreground="{DynamicResource Theme_777F8B}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Padding="8,2" Background="Transparent" BorderThickness="0" Foreground="#F2C14E" FontSize="18" VerticalAlignment="Top"/>
+                                        <Button Grid.Column="2" Content="{Binding FavoriteGlyph}" Tag="{Binding}" Click="ToggleFavorite_Click" Padding="8,2" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Theme_F2C14E}" FontSize="18" VerticalAlignment="Top"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

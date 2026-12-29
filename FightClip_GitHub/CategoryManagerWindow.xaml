@@ -5,7 +5,7 @@
         Title="カテゴリー管理" Width="760" Height="560"
         MinWidth="620" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        Background="#171B22" Foreground="#E8ECF3"
+        Background="{DynamicResource Theme_171B22}" Foreground="{DynamicResource Theme_E8ECF3}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="20">
         <Grid.RowDefinitions>
@@ -15,10 +15,10 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="カテゴリー管理" FontSize="23" FontWeight="Bold"/>
-            <TextBlock Text="ドラッグ＆ドロップで同じ階層内の順番を変更できます。" Foreground="#9AA7B8" Margin="0,5,0,0"/>
+            <TextBlock Text="ドラッグ＆ドロップで同じ階層内の順番を変更できます。" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,5,0,0"/>
         </StackPanel>
-        <Border Grid.Row="1" Background="#222832" BorderBrush="#394352" BorderThickness="1" CornerRadius="9" Padding="12">
-            <TreeView x:Name="ManagerTree" Background="Transparent" Foreground="#F3F4F6"
+        <Border Grid.Row="1" Background="{DynamicResource Theme_222832}" BorderBrush="{DynamicResource Theme_394352}" BorderThickness="1" CornerRadius="9" Padding="12">
+            <TreeView x:Name="ManagerTree" Background="Transparent" Foreground="{DynamicResource Theme_F3F4F6}"
                       BorderThickness="0" AllowDrop="True"
                       PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
                       PreviewMouseMove="Tree_PreviewMouseMove"
@@ -28,18 +28,18 @@
                       ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <TreeView.Resources>
                     <Style TargetType="{x:Type TreeViewItem}">
-                        <Setter Property="Foreground" Value="#E8ECF3"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Theme_E8ECF3}"/>
                         <Setter Property="Background" Value="Transparent"/>
                         <Setter Property="Padding" Value="2"/>
                         <Setter Property="Margin" Value="1"/>
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#303A49"/>
+                                <Setter Property="Background" Value="{DynamicResource Theme_303A49}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="#3B526E"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="Background" Value="{DynamicResource Theme_3B526E}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Theme_FFFFFF}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -62,7 +62,7 @@
                 <Button Content="削除" Click="Delete_Click" Padding="12,8"/>
                 <CheckBox x:Name="ConfirmDeleteCheckBox" Content="削除時に確認する"
                           IsChecked="True" Checked="ConfirmDelete_Changed" Unchecked="ConfirmDelete_Changed"
-                          Foreground="#E8ECF3" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                          Foreground="{DynamicResource Theme_E8ECF3}" VerticalAlignment="Center" Margin="14,0,0,0"/>
             </StackPanel>
             <Button Grid.Column="1" Content="閉じる" Click="Close_Click" Padding="18,8" MinWidth="90"/>
         </Grid>
