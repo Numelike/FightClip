@@ -27,11 +27,11 @@
       </StackPanel>
      </Border>
    </Grid>
-   <ScrollViewer x:Name="SidePanel" Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto"><StackPanel>
+   <ScrollViewer x:Name="SidePanel" Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,8,0">
     <TextBlock Text="再生設定" FontSize="19" FontWeight="Bold" Margin="0,0,0,12"/><TextBlock x:Name="DurationText" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,0,0,14"/>
     <TextBlock Text="再生速度" Foreground="{DynamicResource Theme_B5BFCD}"/><ComboBox x:Name="SpeedCombo" SelectedIndex="4" Height="36" Margin="0,5,0,14"
               SelectionChanged="SpeedCombo_SelectionChanged"><ComboBoxItem Content="0.1x" Tag="0.1"/><ComboBoxItem Content="0.25x" Tag="0.25"/><ComboBoxItem Content="0.5x" Tag="0.5"/><ComboBoxItem Content="0.75x" Tag="0.75"/><ComboBoxItem Content="1.0x" Tag="1"/><ComboBoxItem Content="1.25x" Tag="1.25"/><ComboBoxItem Content="1.5x" Tag="1.5"/><ComboBoxItem Content="2.0x" Tag="2"/><ComboBoxItem Content="4.0x" Tag="4"/></ComboBox>
-    <DockPanel Margin="0,2,0,5"><TextBlock Text="音量" Foreground="{DynamicResource Theme_B5BFCD}"/><TextBlock x:Name="VolumeText" Text="100%" Foreground="{DynamicResource Theme_D5DBE5}" DockPanel.Dock="Right"/></DockPanel>
+    <DockPanel LastChildFill="False" Margin="0,2,0,5"><TextBlock Text="音量" Foreground="{DynamicResource Theme_B5BFCD}"/><TextBlock x:Name="VolumeText" Text="100%" Foreground="{DynamicResource Theme_D5DBE5}" DockPanel.Dock="Right"/></DockPanel>
     <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="100" TickFrequency="10" IsSnapToTickEnabled="False" ValueChanged="VolumeSlider_ValueChanged" Margin="0,0,0,14"/>
     <CheckBox x:Name="LoopCheck" Content="繰り返し再生" Foreground="{DynamicResource Theme_E1E6EF}" IsChecked="False" Margin="0,4,0,12" FontSize="13"/>
     <TextBlock Text="区間リピート" Foreground="{DynamicResource Theme_B5BFCD}" Margin="0,4,0,5"/>
@@ -66,7 +66,7 @@
   <Border x:Name="ControlBar" Grid.Row="1" Panel.ZIndex="1" Background="{DynamicResource Theme_202630}" BorderBrush="{DynamicResource Theme_303744}" BorderThickness="1" CornerRadius="9" Padding="10" Margin="0,12,0,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <Button x:Name="PreviousVideoButton" Grid.Column="0" Content="◀ 前へ" Click="PreviousVideo_Click" Padding="10,9" Margin="0,0,6,0" IsEnabled="False"/>
    <Button x:Name="PlayPauseButton" Grid.Column="1" Content="▶  再生" Click="PlayPause_Click" Padding="14,9" Background="{DynamicResource Theme_3267B2}" BorderBrush="{DynamicResource Theme_477FCB}" MinWidth="96"/>
-   <StackPanel Grid.Column="2" Margin="12,0" VerticalAlignment="Center"><Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Value="0" ValueChanged="PositionSlider_ValueChanged" LostMouseCapture="PositionSlider_LostMouseCapture"/><DockPanel Margin="0,3,0,0"><TextBlock x:Name="PositionText" Text="00:00:00" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="12"/><TextBlock x:Name="TotalTimeText" Text="00:00:00" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="12" DockPanel.Dock="Right"/></DockPanel></StackPanel>
+   <StackPanel Grid.Column="2" Margin="12,0" VerticalAlignment="Center"><Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Value="0" ValueChanged="PositionSlider_ValueChanged" LostMouseCapture="PositionSlider_LostMouseCapture"/><DockPanel LastChildFill="False" Margin="0,3,0,0"><TextBlock x:Name="PositionText" Text="00:00:00" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="12"/><TextBlock x:Name="TotalTimeText" Text="00:00:00" Foreground="{DynamicResource Theme_AAB5C4}" FontSize="12" DockPanel.Dock="Right"/></DockPanel></StackPanel>
    <Button x:Name="NextVideoButton" Grid.Column="3" Content="次へ ▶" Click="NextVideo_Click" Padding="10,9" Margin="0,0,6,0" IsEnabled="False"/>
    <Button x:Name="FullscreenButton" Grid.Column="4" Content="全画面" Click="Fullscreen_Click" Padding="10,9" Margin="0,0,6,0" ToolTip="全画面で再生します（Fキー、または映像をダブルクリック）"/>
    <Button x:Name="ClipButton" Grid.Column="5" Content="✂  切り出し" Click="OpenClipExport_Click" Padding="12,9" Background="{DynamicResource Theme_A74747}" BorderBrush="{DynamicResource Theme_C35D5D}" VerticalAlignment="Center"/>
