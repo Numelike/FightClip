@@ -27,22 +27,6 @@
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                       ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <TreeView.Resources>
-                    <Style TargetType="{x:Type TreeViewItem}">
-                        <Setter Property="Foreground" Value="{DynamicResource Theme_E8ECF3}"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="Padding" Value="2"/>
-                        <Setter Property="Margin" Value="1"/>
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource Theme_303A49}"/>
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource Theme_3B526E}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Theme_FFFFFF}"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
                     <HierarchicalDataTemplate DataType="{x:Type local:CategoryItem}" ItemsSource="{Binding Children}">
                         <Border Padding="8,6" Background="Transparent">
                             <TextBlock Text="{Binding Name}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" TextTrimming="CharacterEllipsis"/>

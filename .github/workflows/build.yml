@@ -1,0 +1,45 @@
+name: Windows build
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: FightClip_GitHub
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build -c Release
+      - name: Prepare FFmpeg
+        run: ./Prepare-FFmpeg.ps1
+      - name: Package
+        run: ./Publish-Windows.ps1
+      # 起動直後に落ちないか（画面定義の誤りなど）を確かめる。
+      - name: Start test
+        run: |
+          $log = Join-Path ([Environment]::GetFolderPath('Desktop')) 'FightClip_error.txt'
+          $app = Start-Process publish/win-x64/FightClip.exe -PassThru
+          Start-Sleep -Seconds 15
+          if (Test-Path $log) { Get-Content $log }
+          if ($app.HasExited) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime' } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object Message
+            throw "FightClip exited with code $($app.ExitCode)."
+          }
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FightClip-test
+          path: FightClip_GitHub/publish/win-x64
+          retention-days: 14

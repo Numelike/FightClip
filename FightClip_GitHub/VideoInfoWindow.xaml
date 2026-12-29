@@ -6,7 +6,7 @@
     <Grid Margin="22">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock Text="動画情報" FontSize="22" FontWeight="Bold" Margin="0,0,0,18"/>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
             <TextBlock Text="FightClip内の表示名（空欄なら元ファイル名）" Foreground="{DynamicResource Theme_BBBBBB}"/>
             <TextBox x:Name="TitleBox" Margin="0,5,0,14"/>
             <Grid>

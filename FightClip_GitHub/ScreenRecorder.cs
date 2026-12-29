@@ -2,10 +2,12 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace FightClip;
@@ -32,13 +34,25 @@ public class ScreenRecorder : IDisposable
     private string audioTempPath = "";
     private WasapiRecorder? audioRecorder;
     private WaveFileWriter? audioWriter;
-    private TaskCompletionSource<bool>? audioStopped;
+    private Exception? audioCaptureException;
+    private long audioStartTime;
+    private long audioFramesWritten;
+    private int audioOutputSampleRate;
+    private int audioOutputBlockAlign;
+    private long firstVideoFrameTime;
     private string audioFormatDescription = "未取得";
     private long audioBytesWritten;
     private bool audioInputIsFloat32;
     private readonly object audioLock = new();
 
     public bool IsRecording => isRecording;
+
+    /// <summary>録画は保存できたが、利用者に伝えるべき問題があった場合の説明。</summary>
+    public string? Warning { get; private set; }
+
+    // WASAPIのQPC時刻と同じ100ナノ秒単位の現在時刻。
+    private static long Now()
+        => (long)(Stopwatch.GetTimestamp() * (10_000_000.0 / Stopwatch.Frequency));
 
     public Task StartAsync(Rectangle bounds, string filePath, bool recordPcAudio)
     {
@@ -66,6 +80,10 @@ public class ScreenRecorder : IDisposable
         framesWritten = 0;
         audioBytesWritten = 0;
         audioInputIsFloat32 = false;
+        audioCaptureException = null;
+        audioFramesWritten = 0;
+        Interlocked.Exchange(ref firstVideoFrameTime, 0);
+        Warning = null;
 
         try
         {
@@ -97,7 +115,7 @@ public class ScreenRecorder : IDisposable
                 }
             }
             catch { }
-            StopAudioCaptureAsync().GetAwaiter().GetResult();
+            try { CloseAudioCapture(); } catch { }
             throw;
         }
     }
@@ -106,13 +124,16 @@ public class ScreenRecorder : IDisposable
     {
         string arguments =
             "-y -hide_banner -loglevel error " +
+            // フレームが届いた実時刻を使う。取り込みが60fpsに届かなくても、
+            // 不足分は直前のフレームで補われ、録画の長さは実時間と一致する。
+            "-use_wallclock_as_timestamps 1 " +
             "-f rawvideo -pixel_format bgr24 " +
             $"-video_size {captureBounds.Width}x{captureBounds.Height} " +
             $"-framerate {FrameRate} -i - -an " +
             // yuv420p requires even dimensions. Pad odd-sized selections instead of failing.
             "-vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" " +
             "-c:v mpeg4 -q:v 3 -pix_fmt yuv420p " +
-            $"-r {FrameRate} \"{videoTempPath}\"";
+            $"-fps_mode cfr -r {FrameRate} \"{videoTempPath}\"";
 
         ProcessStartInfo startInfo = new()
         {
@@ -148,7 +169,8 @@ public class ScreenRecorder : IDisposable
             ? new WaveFormat(inputFormat.SampleRate, 16, inputFormat.Channels)
             : inputFormat;
         audioWriter = new WaveFileWriter(audioTempPath, outputFormat);
-        audioStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        audioOutputSampleRate = outputFormat.SampleRate;
+        audioOutputBlockAlign = outputFormat.BlockAlign;
 
         audioRecorder.DataAvailable += (buffer, flags, devicePosition, qpcPosition) =>
         {
@@ -156,6 +178,19 @@ public class ScreenRecorder : IDisposable
             {
                 if (audioWriter == null || buffer.Length == 0)
                     return;
+
+                // PC音声が無音の間はデータが届かないことがあるため、
+                // 録音時刻と書き込み済みの長さの差を無音で埋める。
+                long packetFrames = buffer.Length / inputFormat.BlockAlign;
+                long arrivalTime = Now();
+                long packetTime = arrivalTime - packetFrames * 10_000_000 / inputFormat.SampleRate;
+                bool timestampValid = (flags & AudioClientBufferFlags.TimestampError) == 0 &&
+                    qpcPosition > 0 && Math.Abs(arrivalTime - qpcPosition) < 20_000_000;
+                if (timestampValid)
+                    packetTime = qpcPosition;
+                // 時刻が不正なときは到着の遅れを無音と誤認しないよう、許容差を広げる。
+                PadAudioUntil(packetTime, timestampValid ? 40 : 250);
+                audioFramesWritten += packetFrames;
 
                 if (audioInputIsFloat32)
                 {
@@ -181,14 +216,31 @@ public class ScreenRecorder : IDisposable
             }
         };
 
-        audioRecorder.RecordingStopped += (_, args) =>
-        {
-            if (args.Exception != null)
-                audioStopped.TrySetException(args.Exception);
-            else
-                audioStopped.TrySetResult(true);
-        };
+        audioRecorder.RecordingStopped += (_, args) => audioCaptureException = args.Exception;
+        audioStartTime = Now();
         audioRecorder.StartRecording();
+    }
+
+    // audioLock を保持した状態で呼び出す。
+    private void PadAudioUntil(long time, int toleranceMilliseconds)
+    {
+        if (audioWriter == null)
+            return;
+
+        long targetFrames = (long)((time - audioStartTime) / 10_000_000.0 * audioOutputSampleRate);
+        long missingFrames = targetFrames - audioFramesWritten;
+        if (missingFrames <= (long)audioOutputSampleRate * toleranceMilliseconds / 1000)
+            return;
+
+        byte[] silence = new byte[audioOutputSampleRate / 10 * audioOutputBlockAlign];
+        long remainingBytes = missingFrames * audioOutputBlockAlign;
+        while (remainingBytes > 0)
+        {
+            int count = (int)Math.Min(silence.Length, remainingBytes);
+            audioWriter.Write(silence, 0, count);
+            remainingBytes -= count;
+        }
+        audioFramesWritten = targetFrames;
     }
 
     private void CaptureLoop()
@@ -229,7 +281,9 @@ public class ScreenRecorder : IDisposable
                 }
 
                 stream.Write(buffer, 0, buffer.Length);
-                Interlocked.Increment(ref framesWritten);
+                // 最初のフレームをFFmpegが受け取った時刻が、映像の0秒になる。
+                if (Interlocked.Increment(ref framesWritten) == 1)
+                    Interlocked.Exchange(ref firstVideoFrameTime, Now());
                 long nextFrameTime = frameStart + frameInterval;
                 while (isRecording && stopwatch.ElapsedTicks < nextFrameTime)
                     Thread.SpinWait(100);
@@ -254,14 +308,14 @@ public class ScreenRecorder : IDisposable
             captureThread = null;
         }
 
-        Exception? audioException = null;
+        // 音声の終了処理に失敗しても、映像の保存は続ける。
         try
         {
-            await StopAudioCaptureAsync();
+            await Task.Run(CloseAudioCapture);
         }
         catch (Exception ex)
         {
-            audioException = ex;
+            audioCaptureException ??= ex;
         }
 
         string ffmpegError = "";
@@ -289,8 +343,9 @@ public class ScreenRecorder : IDisposable
             }
         }
 
-        if (audioException != null)
-            throw new InvalidOperationException("PC音声の録音に失敗しました。", audioException);
+        if (audioCaptureException != null)
+            Warning = "録画中にPC音声の録音が止まりました。止まった後の部分は無音で保存されています。\n" +
+                audioCaptureException.Message;
 
         if (!string.IsNullOrEmpty(audioTempPath))
             await MuxAudioAsync(ffmpegError);
@@ -307,28 +362,31 @@ public class ScreenRecorder : IDisposable
         catch { return 0; }
     }
 
-    private async Task StopAudioCaptureAsync()
+    private void CloseAudioCapture()
     {
-        if (audioRecorder == null)
-            return;
-
-        WasapiRecorder recorder = audioRecorder;
+        WasapiRecorder? recorder = audioRecorder;
+        audioRecorder = null;
         try
         {
-            recorder.StopRecording();
-            if (audioStopped != null)
-                await audioStopped.Task;
+            // Dispose は録音スレッドの終了まで待つ。
+            recorder?.Dispose();
         }
         finally
         {
             lock (audioLock)
             {
-                audioWriter?.Dispose();
-                audioWriter = null;
+                try
+                {
+                    // 一度も音が鳴らなかった場合は、音声なしの動画として保存する。
+                    if (Interlocked.Read(ref audioBytesWritten) > 0)
+                        PadAudioUntil(Now(), 0);
+                }
+                finally
+                {
+                    audioWriter?.Dispose();
+                    audioWriter = null;
+                }
             }
-            recorder.Dispose();
-            audioRecorder = null;
-            audioStopped = null;
         }
     }
 
@@ -342,7 +400,7 @@ public class ScreenRecorder : IDisposable
             throw new InvalidOperationException(
                 $"映像の一時ファイルが空、または不完全です。\n映像: {videoTempPath} ({videoBytes} bytes)\n録画フレーム数: {Interlocked.Read(ref framesWritten)}\n映像FFmpeg出力: {videoFfmpegError}");
 
-        // Do not let an empty WAV make FFmpeg -shortest produce an empty MP4.
+        // No audio was captured at all.
         // Preserve the valid video and report the captured audio byte count.
         if (audioBytes <= 44 || capturedAudioBytes <= 0)
         {
@@ -355,10 +413,16 @@ public class ScreenRecorder : IDisposable
         string muxTempPath = outputPath + ".muxing.mp4";
         if (File.Exists(muxTempPath)) File.Delete(muxTempPath);
 
+        // 録音は映像より少し先に始まるので、その差を切り落として頭をそろえる。
+        double audioLeadSeconds = Math.Max(0,
+            (Interlocked.Read(ref firstVideoFrameTime) - audioStartTime) / 10_000_000.0);
+        string audioLead = audioLeadSeconds.ToString("0.######", CultureInfo.InvariantCulture);
+
+        // apad で音声の不足を補い、-shortest で映像の長さに合わせる。映像は途中で切れない。
         string arguments =
             $"-y -hide_banner -loglevel error -i \"{videoTempPath}\" " +
-            $"-i \"{audioTempPath}\" -map 0:v:0 -map 1:a:0 " +
-            "-c:v copy -c:a aac -b:a 192k -shortest " +
+            $"-ss {audioLead} -i \"{audioTempPath}\" -map 0:v:0 -map 1:a:0 " +
+            "-c:v copy -af apad -c:a aac -b:a 192k -shortest " +
             $"\"{muxTempPath}\"";
         ProcessStartInfo startInfo = new()
         {

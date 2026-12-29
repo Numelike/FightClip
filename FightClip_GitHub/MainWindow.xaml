@@ -13,75 +13,7 @@
         Foreground="{DynamicResource Theme_F0F2F6}">
 
     <Window.Resources>
-        <!-- Main-window scrollbar theme: slim thumb, no arrow buttons, never overlays content -->
-        <Style TargetType="{x:Type ScrollBar}">
-            <Setter Property="Width" Value="10"/>
-            <Setter Property="MinWidth" Value="10"/>
-            <Setter Property="Background" Value="{DynamicResource Theme_ScrollTrack}"/>
-            <Setter Property="Margin" Value="5,2,1,2"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type ScrollBar}">
-                        <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
-                            <Track x:Name="PART_Track" IsDirectionReversed="True">
-                                <Track.Thumb>
-                                    <Thumb>
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="ThumbBorder" Background="{DynamicResource Theme_ScrollThumb}" CornerRadius="5" Margin="1"/>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource Theme_ScrollThumbHover}"/>
-                                                    </Trigger>
-                                                    <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource Theme_477FCB}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <local:ThumbnailImageConverter x:Key="ThumbnailImageConverter"/>
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource Theme_F0F2F6}"/>
-            <Setter Property="Background" Value="{DynamicResource Theme_343A44}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Theme_4B5565}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,7"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource Theme_454E5C}"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource Theme_68768A}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource Theme_252B34}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <DataTemplate x:Key="ThumbnailVideoTemplate">
             <Border x:Name="ThumbnailCardBorder" CornerRadius="7" Padding="10" Margin="0,0,8,10" Width="210">
                 <Border.Style>
@@ -151,7 +83,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="230"/>
+            <ColumnDefinition x:Name="SidebarColumn" Width="230"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -219,22 +151,6 @@
 
                     <TreeView.Resources>
 
-                        <SolidColorBrush
-                            x:Key="{x:Static SystemColors.HighlightBrushKey}"
-                            Color="#FF454545"/>
-
-                        <SolidColorBrush
-                            x:Key="{x:Static SystemColors.HighlightTextBrushKey}"
-                            Color="#FFFFFFFF"/>
-
-                        <SolidColorBrush
-                            x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}"
-                            Color="#FF383838"/>
-
-                        <SolidColorBrush
-                            x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}"
-                            Color="#FFFFFFFF"/>
-
                         <HierarchicalDataTemplate
                             DataType="{x:Type local:CategoryItem}"
                             ItemsSource="{Binding Children}">
@@ -246,39 +162,6 @@
                             </Border>
 
                         </HierarchicalDataTemplate>
-
-                        <Style TargetType="{x:Type TreeViewItem}">
-                            <Setter Property="Background"
-                                    Value="Transparent"/>
-                            <Setter Property="Foreground"
-                                    Value="White"/>
-                            <Setter Property="FocusVisualStyle"
-                                    Value="{x:Null}"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="MinWidth" Value="0"/>
-                            <Setter Property="MinHeight" Value="34"/>
-                            <Setter Property="BorderThickness"
-                                    Value="0"/>
-
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver"
-                                         Value="True">
-                                    <Setter Property="Background"
-                                            Value="{DynamicResource Theme_303030}"/>
-                                </Trigger>
-
-                                <Trigger Property="IsSelected"
-                                         Value="True">
-                                    <Setter Property="Background"
-                                            Value="{DynamicResource Theme_454545}"/>
-                                    <Setter Property="Foreground"
-                                            Value="White"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-
                     </TreeView.Resources>
                 </TreeView>
 
@@ -449,7 +332,7 @@
 
                 <!-- 動画件数 -->
                 <DockPanel Grid.Row="1" Margin="0,0,0,14">
-                    <TextBlock x:Name="VideoCountText" Text="0本の動画" Foreground="{DynamicResource Theme_999999}" FontSize="13" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="VideoCountText" Text="0本の動画" Foreground="{DynamicResource Theme_999999}" FontSize="13" VerticalAlignment="Center" Margin="0,0,18,0"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
                         <CheckBox x:Name="ShowTitleCheck" Content="タイトル" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
                         <CheckBox x:Name="ShowRecipeCheck" Content="レシピ" IsChecked="True" Foreground="{DynamicResource Theme_DDDDDD}" Margin="0,0,10,0" Checked="DisplayFields_Changed" Unchecked="DisplayFields_Changed"/>
@@ -459,7 +342,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
                         <TextBlock Text="検索" Foreground="{DynamicResource Theme_AAAAAA}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="SearchBox" Width="230" Height="34" VerticalContentAlignment="Center" ToolTip="タイトル・レシピ・始動条件・ダメージ・メモ・タグを検索" TextChanged="SearchBox_TextChanged" />
+                        <TextBox x:Name="SearchBox" Width="230" Height="34" VerticalContentAlignment="Center" ToolTip="タイトル・レシピ・始動条件・ダメージ・メモ・タグ・対戦者名・勝敗を検索" TextChanged="SearchBox_TextChanged" />
                     </StackPanel>
                 </DockPanel>
 
@@ -491,7 +374,16 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                                            <Grid>
+                                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                                                <Border x:Name="SelectionFrame" BorderBrush="{DynamicResource Theme_70A5FF}" BorderThickness="2"
+                                                        CornerRadius="7" Margin="0,0,0,4" IsHitTestVisible="False" Visibility="Collapsed"/>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="SelectionFrame" Property="Visibility" Value="Visible"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>

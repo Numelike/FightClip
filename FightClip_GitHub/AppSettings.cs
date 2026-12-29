@@ -14,6 +14,9 @@ public sealed class AppSettings
     public double DefaultPlaybackSpeed { get; set; } = 1.0;
     public double DefaultVolume { get; set; } = 100;
     public bool LoopPlayback { get; set; }
+    // 再生画面の ←/→ と Shift+←/→ で動く秒数
+    public double SeekSeconds { get; set; } = 5;
+    public double FineSeekSeconds { get; set; } = 1;
     public string Language { get; set; } = "ja-JP";
     public string RecordingHotKey { get; set; } = "F9";
     // Win32 MOD_* flags: ALT=1, CTRL=2, SHIFT=4, WIN=8
