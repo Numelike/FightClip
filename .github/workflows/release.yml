@@ -1,0 +1,43 @@
+name: Release
+
+# release/v0.3.0-beta のような名前のブランチを送ると、同じ名前の版を公開する。
+# すでに公開済みの版は上書きしない。
+on:
+  push:
+    branches: ['release/v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package
+        run: |
+          ./FightClip_GitHub/Prepare-FFmpeg.ps1
+          ./FightClip_GitHub/Publish-Windows.ps1
+      - name: Start test
+        run: |
+          $app = Start-Process FightClip_GitHub/publish/win-x64/FightClip.exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { throw "FightClip exited with code $($app.ExitCode)." }
+          Stop-Process -Id $app.Id
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME -replace '^release/', ''
+          $title = 'FightClip ' + ($tag -replace '^v', '' -replace '-beta$', ' β版')
+          $zip = @(Get-ChildItem FightClip_GitHub/FightClip_*_win-x64.zip)
+          if ($zip.Count -ne 1) { throw 'Expected exactly one distribution ZIP.' }
+          gh release create $tag $zip[0].FullName --target $env:GITHUB_SHA --title $title --notes-file RELEASE_NOTES.md --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the release failed.' }
