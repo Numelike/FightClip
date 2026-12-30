@@ -1,0 +1,57 @@
+<Window x:Class="FightClip.CategoryExportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="カテゴリーの書き出し" Width="620" Height="620" MinWidth="520" MinHeight="440"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Closing="Window_Closing"
+        Background="{DynamicResource Theme_171B22}" Foreground="{DynamicResource Theme_E8ECF3}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="カテゴリーの書き出し" FontSize="23" FontWeight="Bold"/>
+            <TextBlock Text="選んだカテゴリーの動画と、レシピなどの情報を1つのZIPにまとめます。親を選ぶと、子もすべて選ばれます。"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,5,0,0"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="{DynamicResource Theme_222832}" BorderBrush="{DynamicResource Theme_394352}"
+                BorderThickness="1" CornerRadius="9" Padding="12">
+            <DockPanel x:Name="Choices">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="すべて選ぶ" Click="SelectAll_Click" Padding="10,4" FontSize="12" Margin="0,0,8,0"/>
+                    <Button Content="すべて外す" Click="SelectNone_Click" Padding="10,4" FontSize="12"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="RowList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,8,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Theme_9AA7B8}" Margin="10,0,0,0"/>
+                                    <CheckBox IsChecked="{Binding IsChecked}" Margin="{Binding Indent}" Padding="0,6"
+                                              AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,6"/>
+                                    </CheckBox>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+            <CheckBox x:Name="IncludeNotesCheck" IsChecked="True" Content="メモ・対戦者名・勝敗・お気に入りも入れる"/>
+            <TextBlock Text="人に渡すときに見られたくない内容があれば、外してください。" FontSize="11"
+                       Foreground="{DynamicResource Theme_9AA7B8}" Margin="23,3,0,0"/>
+        </StackPanel>
+        <Grid Grid.Row="3" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="Progress" Height="6" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <Button x:Name="RunButton" Grid.Column="1" Content="ZIPに書き出す…" Click="Run_Click" Padding="18,8" Margin="0,0,8,0"
+                    Background="{DynamicResource Theme_356FB8}"/>
+            <Button x:Name="CloseButton" Grid.Column="2" Content="キャンセル" Click="Close_Click" Padding="14,8" IsCancel="True"/>
+        </Grid>
+    </Grid>
+</Window>

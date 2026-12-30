@@ -1308,6 +1308,9 @@ public partial class MainWindow : Window
         var add = new MenuItem { Header = "新しいカテゴリーを追加" };
         add.Click += AddRootCategory_Click;
         menu.Items.Add(add);
+        var import = new MenuItem { Header = "カテゴリーを読み込む…" };
+        import.Click += ImportCategories_Click;
+        menu.Items.Add(import);
         return menu;
     }
 
@@ -1322,9 +1325,86 @@ public partial class MainWindow : Window
         delete.Click += DeleteCategory_Click;
         menu.Items.Add(addChild);
         menu.Items.Add(rename);
+        var export = new MenuItem { Header = "このカテゴリーを書き出す…" };
+        export.Click += (sender, _) => ShowCategoryExport(GetContextCategory(sender));
+        menu.Items.Add(export);
         menu.Items.Add(new Separator());
         menu.Items.Add(delete);
         return menu;
+    }
+
+    // 読み込みに失敗したデータや録画中の状態で、書き出し・読み込みを始めない。
+    private bool CanTransferCategories(string title)
+    {
+        string? reason =
+            categorySaveBlocked || videoSaveBlocked ? "カテゴリーか動画情報を読み込めていないため、今は使えません。アプリを再起動してからお試しください。"
+            : recordingSessionActive || recordingStarting || recordingStopping ? "録画中は使えません。録画を止めてからお試しください。"
+            : null;
+        if (reason == null) return true;
+        MessageBox.Show(this, reason, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
+    private void ExportCategories_Click(object sender, RoutedEventArgs e) => ShowCategoryExport(selectedCategory);
+
+    private void ShowCategoryExport(CategoryItem? initial)
+    {
+        if (!CanTransferCategories("カテゴリーの書き出し")) return;
+        if (Categories.Count == 0 && Videos.Count == 0)
+        {
+            MessageBox.Show(this, "書き出せるカテゴリーと動画がまだありません。", "カテゴリーの書き出し",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        EmbeddedPlayer.PausePlayback();
+        new CategoryExportWindow(Categories, Videos, initial, LogError) { Owner = this }.ShowDialog();
+    }
+
+    private void ImportCategories_Click(object sender, RoutedEventArgs e)
+    {
+        const string title = "カテゴリーの読み込み";
+        if (!CanTransferCategories(title)) return;
+        var dialog = new OpenFileDialog { Title = "FightClipで書き出したZIPを選択", Filter = "ZIPファイル|*.zip" };
+        if (dialog.ShowDialog(this) != true) return;
+        EmbeddedPlayer.PausePlayback();
+        ImportCategoryPackage(dialog.FileName, title);
+    }
+
+    private void ImportCategoryPackage(string zipPath, string title)
+    {
+        try
+        {
+            PackageManifest manifest = CategoryPackage.Read(zipPath, out HashSet<string> entries);
+            var plan = new CategoryImportPlan(manifest, entries, Categories, Videos);
+            storageSettings.Normalize();
+            string folder = Path.Combine(storageSettings.RecordingsDirectory, "Imported",
+                CategoryPackage.SafeName(Path.GetFileNameWithoutExtension(zipPath), 60));
+            var window = new CategoryImportWindow(plan, Categories, zipPath, folder, LogError) { Owner = this };
+            if (window.ShowDialog() != true) return;
+
+            CategoryImportResult result;
+            refreshSuspended = true;
+            try { result = plan.Apply(window.Files); }
+            finally { refreshSuspended = false; }
+            SaveCategories();
+            SaveVideos();
+            RefreshVideoList();
+            foreach (VideoItem video in result.Videos)
+                _ = GenerateThumbnailAsync(video);
+
+            var lines = new List<string>();
+            if (result.Added > 0) lines.Add($"動画{result.Added}本を登録しました。");
+            if (result.Restored > 0) lines.Add($"なくなっていた動画ファイルを{result.Restored}本戻しました。");
+            if (result.NewCategories > 0) lines.Add($"カテゴリーを{result.NewCategories}個作りました。");
+            if (window.Files.Count > 0) lines.Add($"\n動画の保存先:\n{folder}");
+            MessageBox.Show(this, string.Join("\n", lines), "読み込み完了", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            MessageBox.Show(this, "このZIPは読み込めませんでした。\n\n" + ex.Message, title,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     // 右クリックメニューから操作対象のカテゴリーを取得

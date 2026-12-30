@@ -167,6 +167,15 @@
                 </TreeView>
 
                 <StackPanel Grid.Row="5" Margin="0,12,0,0">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button Content="書き出し" Click="ExportCategories_Click" Padding="4,7" Margin="0,0,3,0" FontSize="12"
+                                ToolTip="選んだカテゴリーの動画と情報を、1つのZIPにまとめます"
+                                Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
+                        <Button Grid.Column="1" Content="読み込み" Click="ImportCategories_Click" Padding="4,7" Margin="3,0,0,0" FontSize="12"
+                                ToolTip="書き出したZIPを、カテゴリーごと取り込みます"
+                                Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
+                    </Grid>
                     <Button Content="オプション" Click="Options_Click"
                             HorizontalContentAlignment="Center" Padding="8,7"
                             Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
