@@ -357,16 +357,18 @@
                 </DockPanel>
 
                 <!-- 動画一覧 -->
-                <Border Grid.Row="2"
+                <Border Grid.Row="2" x:Name="VideoArea"
                         Background="{DynamicResource Theme_252525}"
                         CornerRadius="8"
                         Padding="15">
 
+                    <Grid>
                     <ListBox x:Name="VideoList"
                              Background="Transparent"
                              Foreground="{DynamicResource Theme_F0F2F6}"
                              BorderThickness="0"
                              SelectionMode="Extended"
+                             SelectionChanged="VideoList_SelectionChanged"
                              PreviewMouseRightButtonDown="VideoList_PreviewMouseRightButtonDown"
                              MouseDoubleClick="VideoList_MouseDoubleClick"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -432,6 +434,14 @@
                         </ListBox.ItemTemplate>
 
                     </ListBox>
+                    <!-- ドラッグで選ぶときの枠 -->
+                    <Canvas x:Name="SelectionOverlay" ClipToBounds="True" IsHitTestVisible="False"/>
+                    <Border x:Name="SelectionBadge" Visibility="Collapsed" IsHitTestVisible="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                            Background="{DynamicResource Theme_356FB8}" CornerRadius="14" Padding="16,6">
+                        <TextBlock x:Name="SelectionBadgeText" Foreground="White" FontWeight="SemiBold" FontSize="12"/>
+                    </Border>
+                    </Grid>
                 </Border>
 
             </Grid>

@@ -39,8 +39,8 @@
             </DockPanel>
         </Border>
         <StackPanel Grid.Row="2" Margin="0,12,0,0">
-            <CheckBox x:Name="IncludeNotesCheck" IsChecked="True" Content="メモ・対戦者名・勝敗・お気に入りも入れる"/>
-            <TextBlock Text="人に渡すときに見られたくない内容があれば、外してください。" FontSize="11"
+            <CheckBox x:Name="IncludeNotesCheck" IsChecked="True" Content="自分用の記録も入れる（メモ・対戦者名・勝敗・対戦日・お気に入り）"/>
+            <TextBlock Text="外しても、タイトル・コンボレシピ・始動条件・ダメージ・タグは入ります。" FontSize="11"
                        Foreground="{DynamicResource Theme_9AA7B8}" Margin="23,3,0,0"/>
         </StackPanel>
         <Grid Grid.Row="3" Margin="0,14,0,0">
