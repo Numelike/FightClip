@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -32,6 +31,9 @@ public class ScreenRecorder : IDisposable
     private string outputPath = "";
     private string videoTempPath = "";
     private string audioTempPath = "";
+    private RecordingEntry recoveryEntry = new();
+    private string? recoveryPath;
+    private long audioFlushedFrames;
     private WasapiRecorder? audioRecorder;
     private WaveFileWriter? audioWriter;
     private Exception? audioCaptureException;
@@ -60,7 +62,7 @@ public class ScreenRecorder : IDisposable
     private static long Now()
         => (long)(Stopwatch.GetTimestamp() * (10_000_000.0 / Stopwatch.Frequency));
 
-    public Task StartAsync(Rectangle bounds, string filePath, bool recordPcAudio)
+    public Task StartAsync(Rectangle bounds, string filePath, bool recordPcAudio, Guid? categoryId = null)
     {
         if (isRecording || ffmpegProcess != null)
             throw new InvalidOperationException("すでに録画中です。");
@@ -76,9 +78,7 @@ public class ScreenRecorder : IDisposable
             throw new ArgumentException("保存先フォルダーが正しくありません。");
 
         Directory.CreateDirectory(directory);
-        videoTempPath = recordPcAudio
-            ? Path.Combine(directory, Guid.NewGuid() + "_video.mp4")
-            : outputPath;
+        videoTempPath = Path.Combine(directory, Guid.NewGuid() + "_video.mp4");
         audioTempPath = recordPcAudio
             ? Path.Combine(directory, Guid.NewGuid() + "_audio.wav")
             : "";
@@ -88,11 +88,20 @@ public class ScreenRecorder : IDisposable
         audioInputIsFloat32 = false;
         audioCaptureException = null;
         audioFramesWritten = 0;
+        audioFlushedFrames = 0;
         Interlocked.Exchange(ref firstVideoFrameTime, 0);
         Warning = null;
 
         try
         {
+            recoveryEntry = new RecordingEntry
+            {
+                OutputPath = outputPath,
+                VideoPath = videoTempPath,
+                AudioPath = audioTempPath,
+                CategoryId = categoryId
+            };
+            SaveRecoveryEntry();
             StartFfmpeg();
             if (recordPcAudio)
                 StartAudioCapture();
@@ -122,6 +131,7 @@ public class ScreenRecorder : IDisposable
             }
             catch { }
             try { CloseAudioCapture(); } catch { }
+            DeleteRecoveryFiles();
             throw;
         }
     }
@@ -139,7 +149,11 @@ public class ScreenRecorder : IDisposable
             // yuv420p requires even dimensions. Pad odd-sized selections instead of failing.
             "-vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" " +
             "-c:v mpeg4 -q:v 3 -pix_fmt yuv420p " +
-            $"-fps_mode cfr -r {FrameRate} \"{videoTempPath}\"";
+            $"-fps_mode cfr -r {FrameRate} " +
+            // ふつうのmp4は停止時に完成するため、途中で落ちると開けない。
+            // 1秒ごとに区切って書き、落ちても直前まで残るようにする。停止時にふつうのmp4へ直す。
+            "-movflags +empty_moov+default_base_moof -frag_duration 1000000 -flush_packets 1 " +
+            $"\"{videoTempPath}\"";
 
         ProcessStartInfo startInfo = new()
         {
@@ -219,6 +233,13 @@ public class ScreenRecorder : IDisposable
                     audioWriter.Write(buffer);
                     Interlocked.Add(ref audioBytesWritten, buffer.Length);
                 }
+
+                // 途中で落ちても音声が残るよう、約1秒ごとにファイルへ書き出す。
+                if (audioFramesWritten - audioFlushedFrames >= audioOutputSampleRate)
+                {
+                    audioWriter.Flush();
+                    audioFlushedFrames = audioFramesWritten;
+                }
             }
         };
 
@@ -289,7 +310,11 @@ public class ScreenRecorder : IDisposable
                 stream.Write(buffer, 0, buffer.Length);
                 // 最初のフレームをFFmpegが受け取った時刻が、映像の0秒になる。
                 if (Interlocked.Increment(ref framesWritten) == 1)
+                {
                     Interlocked.Exchange(ref firstVideoFrameTime, Now());
+                    if (audioTempPath != "")
+                        _ = Task.Run(SaveRecoveryEntry);
+                }
                 long nextFrameTime = frameStart + frameInterval;
                 while (isRecording && stopwatch.ElapsedTicks < nextFrameTime)
                     Thread.SpinWait(100);
@@ -341,8 +366,11 @@ public class ScreenRecorder : IDisposable
                         $"FFmpegが終了コード {ffmpegProcess.ExitCode} で終了しました。\n{ffmpegError}", captureException);
                 // 1コマでも取り込めていれば、そこまでの映像は使えるので保存を続ける。
                 if (captureException != null && Interlocked.Read(ref framesWritten) == 0)
+                {
+                    DeleteRecoveryFiles();
                     throw new InvalidOperationException(
                         "画面を取り込めませんでした。\n" + captureException.Message, captureException);
+                }
             }
             finally
             {
@@ -361,13 +389,67 @@ public class ScreenRecorder : IDisposable
             Warning = "録画中にPC音声の録音が止まりました。止まった後の部分は無音で保存されています。\n" +
                 audioCaptureException.Message;
 
-        if (!string.IsNullOrEmpty(audioTempPath))
-            await MuxAudioAsync(ffmpegError);
+        // 一度も音が鳴らなかった場合は、音声なしの動画として保存する。
+        if (audioTempPath != "" && Interlocked.Read(ref audioBytesWritten) == 0)
+        {
+            File.Delete(audioTempPath);
+            audioTempPath = "";
+        }
+        if (GetFileSize(videoTempPath) > 0)
+            await RecordingRecovery.FinishAsync(
+                videoTempPath, audioTempPath, AudioLeadSeconds, outputPath, ffmpegPath);
 
         long outputBytes = File.Exists(outputPath) ? new FileInfo(outputPath).Length : 0;
         if (outputBytes <= 258)
             throw new InvalidOperationException(
                 $"録画ファイルが正常に生成されませんでした。\n保存先: {outputPath}\nFFmpeg実行パス: {ffmpegPath}\n録画範囲: {captureBounds.Width}x{captureBounds.Height}\n書き込みフレーム数: {Interlocked.Read(ref framesWritten)}\n音声形式: {audioFormatDescription}\n音声データ書き込み量: {Interlocked.Read(ref audioBytesWritten)} bytes\n映像一時ファイル: {GetFileSize(videoTempPath)} bytes\n音声WAV: {GetFileSize(audioTempPath)} bytes\n出力ファイルサイズ: {outputBytes} bytes\nFFmpeg出力: {ffmpegError}");
+
+        // 途中で失敗したときは控えを残し、次に起動したときにもう一度仕上げる。
+        lock (recoveryLock)
+        {
+            RecordingRecovery.Delete(recoveryPath);
+            recoveryPath = null;
+        }
+    }
+
+    private readonly object recoveryLock = new();
+
+    // 録音は映像より少し先に始まるので、結合のときにその差を切り落として頭をそろえる。
+    private double AudioLeadSeconds => audioTempPath == "" ? 0 : Math.Max(0,
+        (Interlocked.Read(ref firstVideoFrameTime) - audioStartTime) / 10_000_000.0);
+
+    // 控えを書けなくても、録画は続ける。
+    private void SaveRecoveryEntry()
+    {
+        lock (recoveryLock)
+        {
+            try
+            {
+                if (Interlocked.Read(ref firstVideoFrameTime) != 0)
+                {
+                    // 保存が済んで控えを消した後なら、書き直さない。
+                    if (recoveryPath == null) return;
+                    recoveryEntry.AudioLeadSeconds = AudioLeadSeconds;
+                }
+                recoveryPath = RecordingRecovery.Save(recoveryEntry, recoveryPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private void DeleteRecoveryFiles()
+    {
+        lock (recoveryLock)
+        {
+            RecordingRecovery.Delete(recoveryPath);
+            recoveryPath = null;
+        }
+        try
+        {
+            File.Delete(videoTempPath);
+            if (audioTempPath != "") File.Delete(audioTempPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static long GetFileSize(string path)
@@ -402,66 +484,6 @@ public class ScreenRecorder : IDisposable
                 }
             }
         }
-    }
-
-    private async Task MuxAudioAsync(string videoFfmpegError)
-    {
-        long videoBytes = GetFileSize(videoTempPath);
-        long audioBytes = GetFileSize(audioTempPath);
-        long capturedAudioBytes = Interlocked.Read(ref audioBytesWritten);
-
-        if (videoBytes <= 258)
-            throw new InvalidOperationException(
-                $"映像の一時ファイルが空、または不完全です。\n映像: {videoTempPath} ({videoBytes} bytes)\n録画フレーム数: {Interlocked.Read(ref framesWritten)}\n映像FFmpeg出力: {videoFfmpegError}");
-
-        // No audio was captured at all.
-        // Preserve the valid video and report the captured audio byte count.
-        if (audioBytes <= 44 || capturedAudioBytes <= 0)
-        {
-            if (File.Exists(outputPath)) File.Delete(outputPath);
-            File.Move(videoTempPath, outputPath);
-            if (File.Exists(audioTempPath)) File.Delete(audioTempPath);
-            return;
-        }
-
-        string muxTempPath = outputPath + ".muxing.mp4";
-        if (File.Exists(muxTempPath)) File.Delete(muxTempPath);
-
-        // 録音は映像より少し先に始まるので、その差を切り落として頭をそろえる。
-        double audioLeadSeconds = Math.Max(0,
-            (Interlocked.Read(ref firstVideoFrameTime) - audioStartTime) / 10_000_000.0);
-        string audioLead = audioLeadSeconds.ToString("0.######", CultureInfo.InvariantCulture);
-
-        // apad で音声の不足を補い、-shortest で映像の長さに合わせる。映像は途中で切れない。
-        string arguments =
-            $"-y -hide_banner -loglevel error -i \"{videoTempPath}\" " +
-            $"-ss {audioLead} -i \"{audioTempPath}\" -map 0:v:0 -map 1:a:0 " +
-            "-c:v copy -af apad -c:a aac -b:a 192k -shortest " +
-            $"\"{muxTempPath}\"";
-        ProcessStartInfo startInfo = new()
-        {
-            FileName = ffmpegPath,
-            Arguments = arguments,
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        using Process process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("音声の結合処理を開始できませんでした。");
-        Task<string> errorTask = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        string error = await errorTask;
-        long muxBytes = GetFileSize(muxTempPath);
-
-        if (process.ExitCode != 0 || muxBytes <= 258)
-            throw new InvalidOperationException(
-                $"録画した映像と音声を結合できませんでした。\n終了コード: {process.ExitCode}\n結合後ファイル: {muxBytes} bytes\nFFmpeg出力: {error}\n映像一時ファイル: {videoTempPath} ({videoBytes} bytes)\n音声WAV: {audioTempPath} ({audioBytes} bytes)\n音声データ書き込み量: {capturedAudioBytes} bytes\n音声形式: {audioFormatDescription}");
-
-        if (File.Exists(outputPath)) File.Delete(outputPath);
-        File.Move(muxTempPath, outputPath);
-        if (File.Exists(videoTempPath)) File.Delete(videoTempPath);
-        if (File.Exists(audioTempPath)) File.Delete(audioTempPath);
     }
 
     public void Dispose()

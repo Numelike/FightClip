@@ -363,23 +363,25 @@ public partial class PlaybackWindow : UserControl
     }
     private async Task ExportRangeAsync(double start, double end)
     {
+        // 書き出し中に別の動画へ移っても、切り出し元の情報を使う。
+        VideoItem source = video;
         string folder = GetClipDirectory(); Directory.CreateDirectory(folder);
-        string baseName = Path.GetFileNameWithoutExtension(video.FilePath) + "_" + TimeSpan.FromSeconds(start).ToString(@"hhmmss") + "_" + TimeSpan.FromSeconds(end).ToString(@"hhmmss");
+        string baseName = Path.GetFileNameWithoutExtension(source.FilePath) + "_" + TimeSpan.FromSeconds(start).ToString(@"hhmmss") + "_" + TimeSpan.FromSeconds(end).ToString(@"hhmmss");
         string output = Path.Combine(folder, MakeUniqueName(baseName) + ".mp4");
         bool resume = !isPaused; Player.Pause(); StatusText.Text = "動画を書き出しています…"; IsEnabled = false;
         try
         {
             var psi = new ProcessStartInfo { FileName = FindFfmpeg(), UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "-hide_banner", "-i", video.FilePath, "-ss", start.ToString(CultureInfo.InvariantCulture), "-t", (end-start).ToString(CultureInfo.InvariantCulture), "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", output }) psi.ArgumentList.Add(arg);
+            foreach (var arg in new[] { "-hide_banner", "-i", source.FilePath, "-ss", start.ToString(CultureInfo.InvariantCulture), "-t", (end-start).ToString(CultureInfo.InvariantCulture), "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-y", output }) psi.ArgumentList.Add(arg);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("FFmpegを起動できませんでした。");
             string err = await p.StandardError.ReadToEndAsync(); await p.WaitForExitAsync();
             if (p.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0) throw new InvalidOperationException(err);
-            var created = new VideoItem { FilePath = output, CategoryId = video.CategoryId, IsManagedRecording = true };
+            var created = new VideoItem { FilePath = output, CategoryId = source.CategoryId, IsManagedRecording = true };
             VideoCreated?.Invoke(this, created); StatusText.Text = "切り出した動画を通常の動画として登録しました。";
             MessageBox.Show("切り出した動画をライブラリに登録しました。メモはこの新しい動画に個別に設定できます。", "完了", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { StatusText.Text = "書き出しに失敗しました。"; MessageBox.Show(ex.Message, "切り出しエラー", MessageBoxButton.OK, MessageBoxImage.Error); }
-        finally { IsEnabled = true; if (resume) { Player.Play(); isPaused = false; } UpdatePlayButton(); }
+        finally { IsEnabled = true; if (resume && ReferenceEquals(video, source) && Visibility == Visibility.Visible) { Player.Play(); isPaused = false; } UpdatePlayButton(); }
     }
     private void DisplaySection_Changed(object sender, RoutedEventArgs e)
     {

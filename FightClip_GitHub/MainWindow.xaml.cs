@@ -252,6 +252,7 @@ public partial class MainWindow : Window
         ApplyListViewSettings();
         RefreshVideoList();
 
+        Loaded += async (_, _) => await RestoreInterruptedRecordingsAsync();
         SourceInitialized += MainWindow_SourceInitialized;
         Closed += MainWindow_Closed;
     }
@@ -1924,7 +1925,8 @@ public partial class MainWindow : Window
             await screenRecorder.StartAsync(
                 captureRectangle,
                 outputPath,
-                recordPcAudio);
+                recordPcAudio,
+                recordingCategoryId);
 
             recordingSessionActive = true;
 
@@ -1970,6 +1972,66 @@ public partial class MainWindow : Window
         {
             recordingStarting = false;
         }
+    }
+
+    // 録画中にアプリやPCが落ちたときの録画を仕上げて、ライブラリに登録する。
+    private async Task RestoreInterruptedRecordingsAsync()
+    {
+        // 登録しても保存できない状態では、控えを残して次の起動に任せる。
+        if (videoSaveBlocked) return;
+
+        int restored = 0;
+        var errors = new List<string>();
+        try
+        {
+            foreach ((string path, RecordingEntry entry) in RecordingRecovery.FindInterrupted())
+            {
+                try
+                {
+                    if (await RecordingRecovery.RestoreAsync(
+                        entry, AppSettings.ResolveFfmpeg(appSettings.FfmpegPath)))
+                    {
+                        if (!Videos.Any(v => string.Equals(v.FilePath, entry.OutputPath, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var video = new VideoItem
+                            {
+                                FilePath = entry.OutputPath,
+                                CategoryId = entry.CategoryId,
+                                IsManagedRecording = true
+                            };
+                            Videos.Add(video);
+                            SaveVideos();
+                            _ = GenerateThumbnailAsync(video);
+                        }
+                        restored++;
+                    }
+                    RecordingRecovery.Delete(path);
+                }
+                catch (Exception ex)
+                {
+                    LogError(ex);
+                    // 読み取れない映像は何度試しても同じなので、知らせるのは一度だけにする。映像は消さない。
+                    bool retry = ex is not InvalidDataException;
+                    if (!retry) RecordingRecovery.Delete(path);
+                    errors.Add($"{Path.GetFileName(entry.OutputPath)}\n{ex.Message}\n残っている映像: {entry.VideoPath}" +
+                        (retry ? "\n次に起動したとき、もう一度試します。" : ""));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+        }
+
+        if (restored > 0)
+            MessageBox.Show(this,
+                $"前回、録画中にアプリが終了したため、途中までの録画を{restored}本復元してライブラリに登録しました。\n" +
+                "終了する直前の数秒は、入っていないことがあります。",
+                "録画の復元", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (errors.Count > 0)
+            MessageBox.Show(this,
+                "前回、途中で終わった録画を復元できませんでした。\n\n" + string.Join("\n\n", errors),
+                "録画の復元", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     // 録画停止・保存・ライブラリ登録
