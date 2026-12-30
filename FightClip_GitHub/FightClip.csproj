@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <Version>0.2.2-beta</Version>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <ApplicationIcon>Assets\FightClipExplorer.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -14,9 +15,11 @@
     <Resource Include="Assets\FightClipIcon.ico" />
     <Resource Include="Assets\FightClipExplorer.ico" />
     <Resource Include="Assets\FightClipLogo.png" />
+    <Resource Include="Extra\*" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <PackageReference Include="NAudio" Version="3.4.0" />
   </ItemGroup>
 
