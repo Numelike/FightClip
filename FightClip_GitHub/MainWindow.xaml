@@ -140,11 +140,6 @@
                           BorderThickness="0"
                           SelectedItemChanged="CategoryTree_SelectedItemChanged"
                           PreviewMouseRightButtonDown="CategoryTree_PreviewMouseRightButtonDown"
-                          AllowDrop="True"
-                          PreviewMouseLeftButtonDown="CategoryTree_PreviewMouseLeftButtonDown"
-                          PreviewMouseMove="CategoryTree_PreviewMouseMove"
-                          DragOver="CategoryTree_DragOver"
-                          Drop="CategoryTree_Drop"
                           ScrollViewer.VerticalScrollBarVisibility="Auto"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           HorizontalAlignment="Stretch"
@@ -167,6 +162,15 @@
                 </TreeView>
 
                 <StackPanel Grid.Row="5" Margin="0,12,0,0">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button Content="書き出し" Click="ExportCategories_Click" Padding="4,7" Margin="0,0,3,0" FontSize="12"
+                                ToolTip="選んだカテゴリーの動画と情報を、1つのZIPにまとめます"
+                                Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
+                        <Button Grid.Column="1" Content="読み込み" Click="ImportCategories_Click" Padding="4,7" Margin="3,0,0,0" FontSize="12"
+                                ToolTip="書き出したZIPを、カテゴリーごと取り込みます"
+                                Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
+                    </Grid>
                     <Button Content="オプション" Click="Options_Click"
                             HorizontalContentAlignment="Center" Padding="8,7"
                             Background="{DynamicResource Theme_303030}" Foreground="{DynamicResource Theme_D9DEE7}" BorderBrush="{DynamicResource Theme_454545}"/>
@@ -348,16 +352,18 @@
                 </DockPanel>
 
                 <!-- 動画一覧 -->
-                <Border Grid.Row="2"
+                <Border Grid.Row="2" x:Name="VideoArea"
                         Background="{DynamicResource Theme_252525}"
                         CornerRadius="8"
                         Padding="15">
 
+                    <Grid>
                     <ListBox x:Name="VideoList"
                              Background="Transparent"
                              Foreground="{DynamicResource Theme_F0F2F6}"
                              BorderThickness="0"
                              SelectionMode="Extended"
+                             SelectionChanged="VideoList_SelectionChanged"
                              PreviewMouseRightButtonDown="VideoList_PreviewMouseRightButtonDown"
                              MouseDoubleClick="VideoList_MouseDoubleClick"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -423,6 +429,14 @@
                         </ListBox.ItemTemplate>
 
                     </ListBox>
+                    <!-- ドラッグで選ぶときの枠 -->
+                    <Canvas x:Name="SelectionOverlay" ClipToBounds="True" IsHitTestVisible="False"/>
+                    <Border x:Name="SelectionBadge" Visibility="Collapsed" IsHitTestVisible="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                            Background="{DynamicResource Theme_356FB8}" CornerRadius="14" Padding="16,6">
+                        <TextBlock x:Name="SelectionBadgeText" Foreground="White" FontWeight="SemiBold" FontSize="12"/>
+                    </Border>
+                    </Grid>
                 </Border>
 
             </Grid>

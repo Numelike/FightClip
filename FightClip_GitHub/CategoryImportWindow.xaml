@@ -1,0 +1,51 @@
+<Window x:Class="FightClip.CategoryImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="カテゴリーの読み込み" Width="820" Height="620" MinWidth="680" MinHeight="440"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Closing="Window_Closing"
+        Background="{DynamicResource Theme_171B22}" Foreground="{DynamicResource Theme_E8ECF3}">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="カテゴリーの読み込み" FontSize="23" FontWeight="Bold"/>
+            <TextBlock Text="右側が、あなたのFightClipで入る場所です。同じカテゴリーがあればそこへ追加し、なければ新しく作ります。違う場所に入れたいときは「変更…」を押してください。"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,5,0,0"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="{DynamicResource Theme_222832}" BorderBrush="{DynamicResource Theme_394352}"
+                BorderThickness="1" CornerRadius="9" Padding="12">
+            <ScrollViewer x:Name="Choices" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="RowList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2,8,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="5*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="6*"/><ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox IsChecked="{Binding IsChecked}" Margin="{Binding Indent}" AutomationProperties.Name="{Binding Name}">
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                </CheckBox>
+                                <TextBlock Grid.Column="1" Text="{Binding CountText}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                           FontSize="11" Foreground="{DynamicResource Theme_9AA7B8}"/>
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"
+                                           Text="{Binding Destination, StringFormat=→ {0}}" ToolTip="{Binding Destination}"/>
+                                <Button Grid.Column="3" Content="変更…" Tag="{Binding}" Click="Change_Click" Padding="10,3" FontSize="12"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+        <Grid Grid.Row="2" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="Progress" Height="6" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <Button x:Name="RunButton" Grid.Column="1" Content="読み込む" Click="Run_Click" Padding="22,8" Margin="0,0,8,0"
+                    Background="{DynamicResource Theme_356FB8}"/>
+            <Button x:Name="CloseButton" Grid.Column="2" Content="キャンセル" Click="Close_Click" Padding="14,8" IsCancel="True"/>
+        </Grid>
+    </Grid>
+</Window>

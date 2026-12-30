@@ -19,8 +19,6 @@ public partial class CategoryManagerWindow : Window
         "FightClip", "category-manager-settings.json");
     private bool confirmDelete = true;
     private CategoryItem? selected;
-    private Point dragStart;
-    private CategoryItem? dragItem;
 
     public CategoryManagerWindow(ObservableCollection<CategoryItem> categories, Action save)
     {
@@ -28,6 +26,7 @@ public partial class CategoryManagerWindow : Window
         this.categories = categories;
         this.save = save;
         ManagerTree.ItemsSource = categories;
+        _ = new CategoryReorder(ManagerTree, categories, save);
         try
         {
             if (File.Exists(settingsPath))
@@ -138,51 +137,6 @@ public partial class CategoryManagerWindow : Window
         panel.Children.Add(input); panel.Children.Add(ok); dialog.Content = panel;
         input.Focus();
         return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(input.Text) ? input.Text.Trim() : null;
-    }
-
-    private void Tree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        dragStart = e.GetPosition(ManagerTree);
-        DependencyObject? d = e.OriginalSource as DependencyObject;
-        while (d != null && d is not TreeViewItem) d = VisualTreeHelper.GetParent(d);
-        dragItem = (d as TreeViewItem)?.DataContext as CategoryItem;
-    }
-
-    private void Tree_PreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || dragItem == null) return;
-        Point p = e.GetPosition(ManagerTree);
-        if (Math.Abs(p.X - dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(p.Y - dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        DragDrop.DoDragDrop(ManagerTree, dragItem, DragDropEffects.Move);
-        dragItem = null;
-    }
-
-    private void Tree_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(typeof(CategoryItem)) ? DragDropEffects.Move : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void Tree_Drop(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(typeof(CategoryItem)) is not CategoryItem dragged) return;
-        DependencyObject? d = e.OriginalSource as DependencyObject;
-        while (d != null && d is not TreeViewItem) d = VisualTreeHelper.GetParent(d);
-        if (d is not TreeViewItem targetNode || targetNode.DataContext is not CategoryItem target ||
-            ReferenceEquals(dragged, target)) return;
-        var from = FindCollection(categories, dragged);
-        var to = FindCollection(categories, target);
-        if (from == null || !ReferenceEquals(from, to)) return;
-        int oldIndex = from.IndexOf(dragged), targetIndex = from.IndexOf(target);
-        bool after = e.GetPosition(targetNode).Y >= targetNode.ActualHeight / 2;
-        int newIndex = targetIndex + (after ? 1 : 0);
-        from.RemoveAt(oldIndex);
-        if (oldIndex < newIndex) newIndex--;
-        from.Insert(Math.Clamp(newIndex, 0, from.Count), dragged);
-        save();
-        ManagerTree.Items.Refresh();
-        e.Handled = true;
     }
 
     private static ObservableCollection<CategoryItem>? FindCollection(
