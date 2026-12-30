@@ -83,6 +83,12 @@ public partial class PlaybackWindow : UserControl
         else { Player.Pause(); isPaused = true; }
         UpdatePlayButton();
     }
+    public void PausePlayback()
+    {
+        if (!mediaReady || isPaused) return;
+        Player.Pause(); isPaused = true; UpdatePlayButton();
+    }
+
     private void UpdatePlayButton() { PlayPauseButton.Content = isPaused ? "▶  再生" : "Ⅱ  一時停止"; }
     private void Close_Click(object sender, RoutedEventArgs e) { if (isFullscreen) ToggleFullscreen(); StopPlayback(); BackRequested?.Invoke(this, EventArgs.Empty); }
     private void ToggleSidePanel_Click(object sender, RoutedEventArgs e)

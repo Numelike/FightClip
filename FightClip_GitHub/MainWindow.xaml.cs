@@ -2309,6 +2309,29 @@ public partial class MainWindow : Window
         about.ShowDialog();
     }
 
+    private ExtraWindow? extraWindow;
+    private int logoClicks;
+    private DateTime lastLogoClick;
+
+    private void Logo_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        // 1秒以上あいたら数え直す。
+        DateTime now = DateTime.UtcNow;
+        logoClicks = now - lastLogoClick < TimeSpan.FromSeconds(1) ? logoClicks + 1 : 1;
+        lastLogoClick = now;
+        if (logoClicks < 7) return;
+        logoClicks = 0;
+
+        // 録画と範囲選択の邪魔をしない。
+        if (recordingSessionActive || recordingStarting || recordingStopping || selectionInProgress) return;
+        if (extraWindow != null) { extraWindow.Activate(); return; }
+
+        EmbeddedPlayer.PausePlayback();
+        extraWindow = new ExtraWindow { Owner = this };
+        extraWindow.Closed += (_, _) => extraWindow = null;
+        extraWindow.Show();
+    }
+
     private void Options_Click(object sender, RoutedEventArgs e)
     {
         if (recordingSessionActive) { MessageBox.Show("録画中はオプションを変更できません。", "オプション", MessageBoxButton.OK, MessageBoxImage.Information); return; }
