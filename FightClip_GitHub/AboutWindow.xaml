@@ -14,7 +14,7 @@
         <Border Background="#181818" CornerRadius="6" Padding="8,4" HorizontalAlignment="Center"><Image Source="Assets/FightClipLogo.png" Width="260" Height="88" Stretch="Uniform" HorizontalAlignment="Center"/></Border>
         <StackPanel Grid.Row="1" Margin="0,12,0,0" HorizontalAlignment="Center">
             <TextBlock Text="FIGHTING GAME VIDEO LIBRARY" Foreground="{DynamicResource Theme_9299A5}" FontSize="11" HorizontalAlignment="Center"/>
-            <TextBlock Text="Version 0.2.2 β版" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+            <TextBlock Text="Version 0.2.3 β版" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0"/>
         </StackPanel>
         <StackPanel Grid.Row="2" VerticalAlignment="Center">
             <TextBlock Text="Developed by puputa" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
