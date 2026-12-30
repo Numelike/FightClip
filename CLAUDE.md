@@ -53,6 +53,7 @@ FFmpegはLGPLビルドに固定している。GPLの `libx264` を避けるた�
 | `CategoryImportPlan.cs` | 読み込むカテゴリーの行き先を決めて登録する |
 | `CategoryExportWindow`、`CategoryImportWindow`、`CategoryTargetWindow` | 書き出し、読み込み、行き先の変更の画面 |
 | `RubberBandSelection.cs` | 動画一覧の、ドラッグでの範囲選択 |
+| `CategoryReorder.cs` | カテゴリーのドラッグでの並べ替えと、入る場所の表示。左の一覧と管理画面で共通。同じ階層の中だけで動かせる |
 | `JsonStore.cs` | 動画情報とカテゴリーの安全な読み書き |
 | `Themes/Controls.xaml` | 全画面共通の部品デザイン |
 | `SliderDrag.cs` | スライダーのどこを押しても動かせるようにする |

@@ -89,8 +89,6 @@ public partial class MainWindow : Window
 
     private CategoryItem? selectedCategory;
     private VideoItem? playbackVideo;
-    private Point categoryDragStartPoint;
-    private CategoryItem? categoryDragItem;
     private readonly string listViewSettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FightClip", "list-view-settings.json");
     private sealed class ListViewSettings
     {
@@ -222,6 +220,7 @@ public partial class MainWindow : Window
 
         EmbeddedPlayer.Visibility = Visibility.Collapsed;
         CategoryTree.ItemsSource = Categories;
+        _ = new CategoryReorder(CategoryTree, Categories, SaveCategories);
         VideoList.ItemsSource = displayedVideos;
         _ = new RubberBandSelection(VideoList, VideoArea, SelectionOverlay);
         // ContextMenu は XAML の Click 接続ではなくコード側で生成し、
@@ -1171,103 +1170,6 @@ public partial class MainWindow : Window
         {
             refreshSuspended = false;
         }
-    }
-
-    // カテゴリー選択
-    // カテゴリーはドラッグ＆ドロップで同じ階層内の順番を変更できる。
-    private void CategoryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        categoryDragStartPoint = e.GetPosition(CategoryTree);
-        DependencyObject? source = e.OriginalSource as DependencyObject;
-        while (source != null && source is not TreeViewItem)
-            source = VisualTreeHelper.GetParent(source);
-
-        categoryDragItem = (source as TreeViewItem)?.DataContext as CategoryItem;
-    }
-
-    private void CategoryTree_PreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || categoryDragItem == null)
-            return;
-
-        Point current = e.GetPosition(CategoryTree);
-        if (Math.Abs(current.X - categoryDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(current.Y - categoryDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
-            return;
-
-        DragDrop.DoDragDrop(CategoryTree, categoryDragItem, DragDropEffects.Move);
-        categoryDragItem = null;
-    }
-
-    private void CategoryTree_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(typeof(CategoryItem))
-            ? DragDropEffects.Move
-            : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void CategoryTree_Drop(object sender, DragEventArgs e)
-    {
-        if (!e.Data.GetDataPresent(typeof(CategoryItem)) ||
-            e.Data.GetData(typeof(CategoryItem)) is not CategoryItem dragged)
-            return;
-
-        DependencyObject? source = e.OriginalSource as DependencyObject;
-        while (source != null && source is not TreeViewItem)
-            source = VisualTreeHelper.GetParent(source);
-
-        if (source is not TreeViewItem targetTreeItem ||
-            targetTreeItem.DataContext is not CategoryItem target ||
-            ReferenceEquals(dragged, target))
-            return;
-
-        ObservableCollection<CategoryItem>? sourceCollection = FindCategoryCollection(Categories, dragged);
-        ObservableCollection<CategoryItem>? targetCollection = FindCategoryCollection(Categories, target);
-
-        // 異なる階層間への移動は誤操作を防ぐため行わず、同じ階層内だけ並び替える。
-        if (sourceCollection == null || !ReferenceEquals(sourceCollection, targetCollection))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        int oldIndex = sourceCollection.IndexOf(dragged);
-        int targetIndex = sourceCollection.IndexOf(target);
-        if (oldIndex < 0 || targetIndex < 0)
-            return;
-
-        Point dropPoint = e.GetPosition(targetTreeItem);
-        bool insertAfter = dropPoint.Y >= targetTreeItem.ActualHeight / 2.0;
-        int newIndex = targetIndex + (insertAfter ? 1 : 0);
-
-        sourceCollection.RemoveAt(oldIndex);
-        if (oldIndex < newIndex)
-            newIndex--;
-        newIndex = Math.Clamp(newIndex, 0, sourceCollection.Count);
-        sourceCollection.Insert(newIndex, dragged);
-
-        SaveCategories();
-        CategoryTree.SelectedItemChanged -= CategoryTree_SelectedItemChanged;
-        CategoryTree.SelectedItemChanged += CategoryTree_SelectedItemChanged;
-        e.Handled = true;
-    }
-
-    private static ObservableCollection<CategoryItem>? FindCategoryCollection(
-        ObservableCollection<CategoryItem> items,
-        CategoryItem target)
-    {
-        if (items.Contains(target))
-            return items;
-
-        foreach (CategoryItem item in items)
-        {
-            ObservableCollection<CategoryItem>? found = FindCategoryCollection(item.Children, target);
-            if (found != null)
-                return found;
-        }
-
-        return null;
     }
 
     private void OpenCategoryManager_Click(object sender, RoutedEventArgs e)

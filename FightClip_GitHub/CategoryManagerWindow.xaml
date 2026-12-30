@@ -15,14 +15,11 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="カテゴリー管理" FontSize="23" FontWeight="Bold"/>
-            <TextBlock Text="ドラッグ＆ドロップで同じ階層内の順番を変更できます。" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,5,0,0"/>
+            <TextBlock Text="ドラッグで、同じ階層の中の順番を変えられます。入る場所には青い線が出ます。" Foreground="{DynamicResource Theme_9AA7B8}" Margin="0,5,0,0"/>
         </StackPanel>
         <Border Grid.Row="1" Background="{DynamicResource Theme_222832}" BorderBrush="{DynamicResource Theme_394352}" BorderThickness="1" CornerRadius="9" Padding="12">
             <TreeView x:Name="ManagerTree" Background="Transparent" Foreground="{DynamicResource Theme_F3F4F6}"
-                      BorderThickness="0" AllowDrop="True"
-                      PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
-                      PreviewMouseMove="Tree_PreviewMouseMove"
-                      DragOver="Tree_DragOver" Drop="Tree_Drop"
+                      BorderThickness="0"
                       SelectedItemChanged="Tree_SelectedItemChanged"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                       ScrollViewer.VerticalScrollBarVisibility="Auto">
