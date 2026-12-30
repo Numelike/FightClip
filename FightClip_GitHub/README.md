@@ -3,7 +3,7 @@
 格闘ゲームの録画・動画整理・コンボ研究を支援する Windows デスクトップアプリです。
 
 **開発者:** puputa  
-**バージョン:** 0.2.3 β版  
+**バージョン:** 0.2.4 β版  
 **著作権:** © 2026 puputa. All Rights Reserved.
 
 ## 主な機能
@@ -30,7 +30,7 @@
 1. `Prepare-FFmpeg.cmd` を実行して、固定した FFmpeg 9.1 LGPL Windows x64 ビルドを取得します。
 2. `FFmpeg` フォルダに `ffmpeg.exe` とライセンス通知が用意されたことを確認します。
 3. `Publish-Windows.cmd` を実行します。
-4. `FightClip_0.2.3_beta_win-x64.zip` がプロジェクト直下に作成されます。
+4. `FightClip_0.2.4_beta_win-x64.zip` がプロジェクト直下に作成されます。
 5. ZIPを別のWindows 10/11 x64 PCで展開し、録画・PC音声・サムネイル・切り出し・再生を確認してから公開してください。
 
 PowerShellスクリプトは `.cmd` ラッパー経由で実行できるため、実行ポリシーを恒久変更する必要はありません。
